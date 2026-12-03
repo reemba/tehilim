@@ -141,6 +141,22 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/campaigns/$(c)).data.get('owner', '') == request.auth.uid);
       }
 
+      // תמונה לגיוס: רק מי שפתח את הגיוס או מנהל האתר, תמונה קטנה בלבד
+      match /media/{m} {
+        function canOwn() {
+          return request.auth != null && (isAdmin()
+            || get(/databases/$(database)/documents/campaigns/$(c)).data.get('owner', '') == request.auth.uid);
+        }
+        allow read: if true;
+        allow create, update: if m == 'photo' && canOwn()
+          && request.resource.data.keys().hasOnly(['img', 'updated_at'])
+          && request.resource.data.img is string
+          && request.resource.data.img.size() < 400000
+          && request.resource.data.img.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
+          && request.resource.data.updated_at == request.time;
+        allow delete: if canOwn();
+      }
+
       // רשימה ציבורית של מי שהצטרף (בלי המזהה הפרטי)
       match /joins/{j} {
         allow read: if true;

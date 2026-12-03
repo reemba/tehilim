@@ -343,3 +343,67 @@ button.cell{font:inherit;font-family:"Frank Ruhl Libre",serif;padding:0;border:0
 @keyframes shim{to{background-position:-200% 0}}
 .grid .cell{font-size:clamp(9px,1.3vw,14px)}
 .grid[data-u="150"] .cell{letter-spacing:-.5px}
+
+/* ---- ספירה לאחור ---- */
+.cd{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 14px;border-radius:14px;background:#ffffff1f;color:#fff;font-size:15px;line-height:1.4}
+.cd .ic{flex:none;width:20px;height:20px}
+.cd.urgent{background:#fff3e6;color:#8a3510;box-shadow:0 0 0 2px #f3b27a inset;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 2px #f3b27a inset,0 0 18px #f3b27a88}}
+.ded-cd{color:#b4441e;font-weight:700}
+.meta .hot{color:#b4441e;font-weight:700}
+.meta span{display:inline-flex;align-items:center;gap:4px}
+
+/* ---- נר זיכרון ---- */
+.ner-mini{position:relative;display:inline-block;width:10px;height:20px;margin-top:6px}
+.ner-mini::after{content:"";position:absolute;bottom:0;left:1px;width:8px;height:11px;border-radius:2px;background:linear-gradient(90deg,#efe4c8,#fffaf0,#e4d5b0);box-shadow:0 0 0 1px #d9c08a}
+.ner-mini i{position:absolute;top:-2px;left:1px;width:8px;height:11px;border-radius:50% 50% 45% 45%/60% 60% 40% 40%;background:radial-gradient(circle at 50% 70%,#ffe9a0,#ff9d2e 60%,#d4541c);box-shadow:0 0 8px #ffc65a;animation:flick 1.6s ease-in-out infinite;transform-origin:50% 100%}
+.ner{position:relative;display:block;width:34px;height:86px}
+.ner-body{position:absolute;bottom:0;left:3px;width:28px;height:52px;border-radius:5px;background:linear-gradient(90deg,#efe4c8,#fffaf0 50%,#e4d5b0);box-shadow:0 4px 10px -4px #0005}
+.ner-wick{position:absolute;bottom:51px;left:16px;width:2px;height:7px;background:#3a2a10}
+.ner-flame{position:absolute;bottom:56px;left:8px;width:18px;height:28px;border-radius:50% 50% 45% 45%/60% 60% 40% 40%;background:radial-gradient(circle at 50% 75%,#fff4c2 0,#ffcf4d 35%,#ff9d2e 70%,#d4541c);animation:flick 1.8s ease-in-out infinite;transform-origin:50% 100%}
+.ner-glow{position:absolute;bottom:40px;left:-28px;width:90px;height:90px;border-radius:50%;background:radial-gradient(#ffd77a88,#ffd77a00 70%);animation:glow 3s ease-in-out infinite}
+@keyframes flick{0%,100%{transform:scale(1,1) rotate(-1deg)}30%{transform:scale(.94,1.06) rotate(2deg)}60%{transform:scale(1.04,.95) rotate(-2deg)}}
+@keyframes glow{50%{opacity:.65;transform:scale(.92)}}
+@media(prefers-reduced-motion:reduce){.ner-flame,.ner-mini i,.ner-glow,.cd.urgent{animation:none}}
+.memo{display:flex;align-items:flex-end;gap:22px;margin:6px 0 14px}
+.memo-img{width:108px;height:108px;border-radius:50%;object-fit:cover;border:4px solid #e3c27a;box-shadow:0 8px 24px -8px #0b1f4499;background:#fff}
+.memo-ner{display:flex;flex-direction:column;align-items:center;gap:4px;color:#ffe2a0;font-size:13px;font-weight:600}
+
+/* ---- תזכורת בדף הבית ---- */
+.remind{display:flex;align-items:center;gap:12px;margin:12px auto 0;max-width:min(760px,calc(100% - 28px));padding:12px 14px;border-radius:18px;background:var(--gold-pale);border:1px solid var(--gold-soft);box-shadow:var(--shadow);text-decoration:none;color:var(--ink)}
+.remind-i{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#fff;color:var(--gold-deep)}
+.remind b{display:block;color:var(--blue-deep)}.remind small{color:var(--muted)}
+
+/* ---- זמן שנשאר בחלקים שלי ---- */
+.units small.tl{display:inline-flex;align-items:center;gap:4px;margin-top:2px;color:var(--blue)}
+.units small.tl .ic{width:15px;height:15px}
+.units small.tl.warn{color:#b4441e;font-weight:700}
+.cal{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 6px}
+
+/* ---- ערכת שיתוף ---- */
+.shimg{margin:14px auto;max-width:420px;border-radius:20px;overflow:hidden;box-shadow:0 14px 40px -16px #0b1f4488}
+.shimg canvas{display:block;width:100%;height:auto}
+.center-row{justify-content:center}
+.poster{margin:16px auto;max-width:420px;padding:28px 22px;border:3px double #c99a35;border-radius:22px;background:#fffdf8;text-align:center}
+.po-ded{color:var(--gold-deep);font-weight:700;font-size:18px}
+.po-names{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:30px;color:var(--blue-deep);line-height:1.2}
+.po-sub{color:var(--gold-deep);font-size:14px}
+.po-title{font-family:"Frank Ruhl Libre",serif;font-size:20px;margin:10px 0 14px}
+.poster .qr{display:block;width:min(240px,70%);margin:0 auto;border-radius:10px}
+.po-cta{margin-top:12px;font-weight:800;font-size:19px;color:var(--blue-deep)}
+.po-link{margin-top:6px;font-size:11px;color:var(--muted);direction:ltr;word-break:break-all}
+
+/* ---- תמונה בעריכה ---- */
+.photo-ed{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+.photo-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.photo-prev{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;overflow:hidden;background:var(--gold-pale);color:var(--gold-deep);border:2px solid var(--gold-soft)}
+.photo-prev img{width:100%;height:100%;object-fit:cover}
+
+@media print{
+  @page{size:A4;margin:10mm}
+  body *:not(:has(.poster)):not(.poster):not(.poster *){display:none!important}
+  body,main,.band,.panel,.wrap{background:#fff!important;padding:0!important;margin:0!important;box-shadow:none!important;border:0!important;max-width:none!important}
+  .poster{margin:0 auto!important;max-width:none;width:auto;height:270mm;box-sizing:border-box;border:6px double #c99a35!important;padding:14mm 12mm!important;display:flex;flex-direction:column;justify-content:center;break-inside:avoid}
+  .po-names{font-size:44px}.po-title{font-size:28px}.po-ded{font-size:24px}.po-cta{font-size:26px}
+  .poster .qr{width:min(110mm,70%)}
+}

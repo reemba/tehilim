@@ -15,6 +15,7 @@
   "devDependencies": {
     "esbuild": "^0.28.2",
     "firebase": "^13.4.0",
-    "firebase-tools": "^15.38.0"
+    "firebase-tools": "^15.38.0",
+    "qrcode-generator": "^2.0.4"
   }
 }

@@ -2,6 +2,7 @@
 import { scheme, perBook, unitInfo, amountLabel, fmtBooks, hebNum, MAX_AMB_BOOKS } from './units.js';
 import { unitState, holderUnits, OPEN } from './data.js';
 import { COMMENTATORS, kabbalaFor } from './extras.js';
+import { qrSvg } from './share.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,12 +18,15 @@ export const dedBar = (c) => {
   const p = Math.min(100, Math.round(raw));
   const pTxt = pctTxt(raw);
   const doneTxt = c.done_units === 0 ? `0 ${scheme(c.scheme).many}` : c.done_units < U ? amountLabel(c.scheme, c.done_units) : `${fmtBooks(c.done_units, U)} ספרים`;
+  const ner = c.dedication_type === 'לעילוי נשמת';
+  const orn = ner ? NER_MINI : '<span class="orn" aria-hidden="true">✦</span>';
+  const cd = countdown(c);
   return `<a class="ded" href="#/c/${esc(c.slug)}" aria-label="לדף הגיוס">
-  <span class="ded-t"><span class="orn" aria-hidden="true">✦</span>
-  <span>${esc(c.dedication_type)} <b>${esc(c.names)}</b>${c.dedication_type === 'לרפואת' ? '<small>בתוך שאר חולי ישראל</small>' : ''}</span>
-  <span class="orn" aria-hidden="true">✦</span></span>
+  <span class="ded-t">${orn}
+  <span>${esc(c.dedication_type)} <b>${esc(c.names)}</b>${c.dedication_type === 'לרפואת' ? '<small>בתוך שאר חולי ישראל</small>' : ner ? '<small>ת.נ.צ.ב.ה</small>' : ''}</span>
+  ${orn}</span>
   <span class="ded-p"><span class="ded-bar"><i style="width:${raw > 0 ? Math.max(1, p) : 0}%"></i></span>
-    <span class="ded-n"><b>${pTxt}%</b> · ${(() => { const m = nextMilestone(c); return m ? esc(m.text) : `נאמרו ${doneTxt} מתוך ${c.goal_books} ספרים`; })()}</span><span class="ded-go">לדף הגיוס ›</span></span>
+    <span class="ded-n"><b>${pTxt}%</b> · ${(() => { const m = nextMilestone(c); return m ? esc(m.text) : `נאמרו ${doneTxt} מתוך ${c.goal_books} ספרים`; })()}</span>${cd && cd.urgent ? `<span class="ded-cd">⏳ ${esc(cd.short)}</span>` : ''}<span class="ded-go">לדף הגיוס ›</span></span>
 </a>`;
 };
 
@@ -53,6 +57,33 @@ const daysLeft = (c) => {
   const d = Math.ceil((new Date(`${c.end_date}T23:59:59`) - Date.now()) / 86400000);
   return d >= 0 ? `<div class="stat">${I.clock}<b>${d}</b><span>ימים ליעד</span></div>` : '';
 };
+
+// ספירה לאחור לתאריך היעד, וכמה צריך ביום כדי להספיק
+export function countdown(c) {
+  if (!c.end_date) return null;
+  const end = new Date(`${c.end_date}T23:59:59`).getTime();
+  const left = end - Date.now();
+  const U = perBook(c.scheme); const remain = Math.max(0, c.goal_books * U - c.done_units);
+  if (left < 0) return { ended: true, text: 'תאריך היעד עבר', short: 'תאריך היעד עבר' };
+  const d = Math.floor(left / 86400000); const h = Math.floor((left % 86400000) / 3600000);
+  const text = d >= 2 ? `נשארו ${d} ימים` : d === 1 ? `נשארו יום ו־${h} שעות` : `היום יום אחרון! נשארו ${h || 1} שעות`;
+  const short = d >= 2 ? `עוד ${d} ימים` : d === 1 ? 'עוד יום אחד' : 'יום אחרון!';
+  const perDay = remain ? Math.ceil(remain / Math.max(1, Math.ceil(left / 86400000))) : 0;
+  const s = scheme(c.scheme);
+  const pace = perDay ? `${perDay === 1 ? `${s.one} אחד` : `${perDay} ${s.many}`} ביום יביאו אותנו ליעד` : '';
+  return { d, text, short, pace, urgent: d <= 3 && remain > 0 };
+}
+const timeLeft = (exp) => {
+  const m = exp - Date.now();
+  if (m <= 0) return 'הזמן עבר';
+  const h = Math.floor(m / 3600000);
+  if (h >= 2) return `נשארו ${h} שעות`;
+  if (h === 1) return 'נשארה שעה';
+  return `נשארו ${Math.max(1, Math.floor(m / 60000))} דקות`;
+};
+
+const NER_MINI = '<span class="ner-mini" aria-hidden="true"><i></i></span>';
+const NER = '<span class="ner" aria-hidden="true"><span class="ner-glow"></span><span class="ner-flame"></span><span class="ner-wick"></span><span class="ner-body"></span></span>';
 
 const bar = (done, taken, total) => `<div class="bar"><span class="tk" style="width:${pct(taken, total)}%"></span><span class="dn" style="width:${pct(done, total)}%"></span></div>`;
 
@@ -128,6 +159,7 @@ export function progressBlock(c, recent = []) {
       <p class="enc">${esc(encourage(c))}</p>
       <p class="prog-n"><b>${fullBooks}</b> ${fullBooks === 1 ? 'ספר שלם נסגר' : 'ספרים שלמים נסגרו'} מתוך <b>${c.goal_books}</b>${partial > 0 ? ` · ועוד ${partial === 1 ? `${scheme(c.scheme).one} אחד` : `${partial} ${scheme(c.scheme).many}`} בספרים הפתוחים` : ''}</p>
       ${ms ? `<p class="ms">${I.flag} ${esc(ms.text)}</p>` : ''}
+      ${(() => { const cd = countdown(c); return cd && !(r >= 100) ? `<p class="cd${cd.urgent ? ' urgent' : ''}">${I.clock}<span><b>${esc(cd.text)}</b>${cd.pace ? ` · ${esc(cd.pace)}` : ''}</span></p>` : ''; })()}
       ${today ? `<p class="live"><span class="dot"></span>${today === 1 ? 'מישהו הצטרף' : `${today} הצטרפו`} ב־24 השעות האחרונות</p>` : ''}
     </div>
     ${shelf(c)}
@@ -151,7 +183,7 @@ const BOOK_ART = `<svg class="art" viewBox="0 0 260 190" aria-hidden="true">
   </g>
 </svg>`;
 
-export function home(campaigns) {
+export function home(campaigns, pending = []) {
   const cards = campaigns.map((c) => {
     const U = perBook(c.scheme); const goal = c.goal_books * U;
     return `<a class="camp" href="#/c/${esc(c.slug)}">
@@ -159,10 +191,16 @@ export function home(campaigns) {
       <h3>${esc(c.title)}</h3>
       <div class="camp-p"><b>${pctTxt(Math.min(100, goal ? (c.done_units / goal) * 100 : 0))}%</b><span>${esc(encourage(c))}</span></div>
       ${bar(c.done_units, c.next_unit, goal)}
-      <div class="meta"><span>${c.done_units < U ? `<b>${c.done_units}</b> ${esc(scheme(c.scheme).many)} נאמרו · יעד ${c.goal_books} ספרים` : `<b>${fmtBooks(c.done_units, U)}</b> מתוך ${c.goal_books} ספרים`}</span><span>${I.people}${c.people} משתתפים</span></div>
+      <div class="meta"><span>${c.done_units < U ? `<b>${c.done_units}</b> ${esc(scheme(c.scheme).many)} נאמרו · יעד ${c.goal_books} ספרים` : `<b>${fmtBooks(c.done_units, U)}</b> מתוך ${c.goal_books} ספרים`}</span><span>${I.people}${c.people} משתתפים</span>${(() => { const cd = countdown(c); return cd && !cd.ended ? `<span class="${cd.urgent ? 'hot' : ''}">${I.clock}${esc(cd.short)}</span>` : ''; })()}</div>
     </a>`;
   }).join('');
-  return `
+  const p = pending[0];
+  const remind = p ? `<a class="remind" href="#/${p.open.length === 1 ? `r/${esc(p.cm.token)}/${p.open[0].u}` : `t/${esc(p.cm.token)}`}">
+    <span class="remind-i">${I.book}</span>
+    <span class="grow"><b>${esc(p.cm.name)}, ${p.open.length === 1 ? 'מחכה לך חלק' : `מחכים לך ${p.open.length} חלקים`}</b>
+    <small>${esc(p.cm.c.title)}${Number.isFinite(p.exp) ? ` · ${esc(timeLeft(p.exp))} לסמן` : ''}</small></span>
+    <span class="btn sm gold">להמשיך</span></a>` : '';
+  return `${remind}
   <section class="sky home-hero">
     <div class="wrap hero">
       <div>
@@ -259,12 +297,13 @@ export function created(c, base) {
   <section class="band lift"><div class="panel narrow">
     <h2 class="h">${I.share} קישור לשיתוף</h2>
     ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
+    <p style="margin-top:14px"><a class="btn line sm" href="#/share/${esc(c.slug)}">${I.share} תמונה וקוד סריקה לשיתוף</a></p>
     <p class="muted small" style="margin-top:16px">${I.edit} תמיד אפשר לחזור, לערוך ולהגדיל את היעד דרך "הגיוסים שלי".</p>
     <p class="center" style="margin-top:18px"><a class="btn big" href="#/c/${esc(c.slug)}">לדף הגיוס</a></p>
   </div></section>`;
 }
 
-export function editPage(c, err = '', v = c) {
+export function editPage(c, err = '', v = c, photo = null) {
   const U = perBook(c.scheme);
   const doneB = fmtBooks(c.done_units, U);
   return `${dedBar(c)}
@@ -287,6 +326,16 @@ export function editPage(c, err = '', v = c) {
         <a class="btn line" href="#/c/${esc(c.slug)}">חזרה בלי לשמור</a>
       </div>
     </form>
+    <div class="photo-ed">
+      <h2 class="h">תמונה (לא חובה)</h2>
+      <p class="muted small">תופיע בראש דף הגיוס ובתמונת השיתוף${c.dedication_type === 'לעילוי נשמת' ? ', לצד נר זיכרון' : ''}. נשמרת מיד, בלי כפתור השמירה.</p>
+      <div class="photo-row">
+        <span class="photo-prev">${photo ? `<img src="${esc(photo)}" alt="">` : I.heart}</span>
+        <label class="btn line sm">${photo ? 'החלפת תמונה' : 'בחירת תמונה'}<input type="file" accept="image/*" data-photo="${esc(c.slug)}" hidden></label>
+        ${photo ? `<button type="button" class="linkbtn" data-photo-del="${esc(c.slug)}">הסרת התמונה</button>` : ''}
+      </div>
+      <p class="ph-st muted small" aria-live="polite"></p>
+    </div>
   </div></section>`;
 }
 
@@ -381,7 +430,7 @@ export function pickSheet(c) {
 const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div><p class="pick-hint">לחצו על פרק פנוי כדי לבחור אותו</p>`;
 
 // ---------------- דף גיוס ----------------
-export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable }) {
+export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable, photo }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
   const books = Math.min(c.goal_books, Math.max(1, Math.ceil(c.next_unit / U) + (c.next_unit % U === 0 ? 1 : 0)));
@@ -414,7 +463,9 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
     <div class="wrap hero">
       <div>
         ${editable ? `<a class="owner" href="#/edit/${esc(c.slug)}">${I.edit} עריכת הגיוס</a>` : ''}
+        ${editable ? `<a class="owner" href="#/share/${esc(c.slug)}">${I.share} תמונה וקוד לשיתוף</a>` : ''}
         ${editable && c.done_units >= goal ? `<a class="reached" href="#/edit/${esc(c.slug)}">${I.star} היעד הושג! להגדלת היעד</a>` : ''}
+        ${memorial(c, photo)}
         <h1>${esc(c.title)}</h1>
         ${c.description ? `<p class="lead">${esc(c.description).replace(/\n/g, '<br>')}</p>` : ''}
         ${progressBlock(c, recent)}
@@ -475,6 +526,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
         ${recentRows ? `<ul class="recent">${recentRows}</ul>` : '<p class="muted">עדיין אין קוראים.</p>'}
         <h2 class="sec" style="margin-top:28px">${I.share} שיתוף הגיוס</h2>
         ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
+        <p><a class="linkbtn" href="#/share/${esc(c.slug)}">${I.share} תמונה לשיתוף וקוד סריקה להדפסה</a></p>
       </div>
     </div>
   </section>
@@ -593,7 +645,7 @@ export function holderPage({ c, h, base, flash }) {
 // ---------------- העמוד האישי ----------------
 export function minePage({ token, name, c, holder, units }, base) {
   const link = `${base}/t/${token}`;
-  const rows = units.map(({ u, s }) => {
+  const rows = units.map(({ u, s, exp }) => {
     const info = unitInfo(c.scheme, u);
     const status = {
       done: '<span class="ok">✓ נאמר</span>',
@@ -601,7 +653,8 @@ export function minePage({ token, name, c, holder, units }, base) {
       reclaim: `<a class="btn sm line" href="#/r/${esc(token)}/${u}">לקריאה</a><small class="muted">עברו 24 שעות, אבל עדיין אפשר לקרוא ולסמן</small>`,
       released: '<small class="muted">עברו 24 שעות והחלק עבר לקורא אחר</small>',
     }[s];
-    return `<li class="${s}"><span class="grow"><b>${esc(info.name)}</b><small>${info.name !== info.range ? `${esc(info.range)} · ` : ''}ספר מס׳ ${info.book}</small></span><span class="st">${status}</span></li>`;
+    const tl = s === 'mine' && exp ? `<small class="tl${exp - Date.now() < 6 * 3600000 ? ' warn' : ''}">${I.clock} ${esc(timeLeft(exp))} לסמן</small>` : '';
+    return `<li class="${s}"><span class="grow"><b>${esc(info.name)}</b><small>${info.name !== info.range ? `${esc(info.range)} · ` : ''}ספר מס׳ ${info.book}</small>${tl}</span><span class="st">${status}</span></li>`;
   }).join('');
   const left = units.filter((x) => x.s === 'mine' || x.s === 'reclaim').length;
   const doneN = units.filter((x) => x.s === 'done').length;
@@ -615,6 +668,7 @@ export function minePage({ token, name, c, holder, units }, base) {
       <div class="me-steps">${units.map((x) => `<i class="${x.s === 'done' ? 'on' : ''}"></i>`).join('')}</div>
     </div>
     ${left ? (() => { const nx = units.find((x) => x.s === 'mine' || x.s === 'reclaim'); return `<a class="btn gold big wide" href="#/r/${esc(token)}/${nx.u}">${I.book} ${doneN ? 'להמשיך לחלק הבא' : 'להתחיל לקרוא'}</a>`; })() : `<a class="btn line wide" href="#/c/${esc(c.slug)}">לקחת עוד פרק בגיוס</a>`}
+    ${calRemind(units, c, link)}
     <ul class="units">${rows}</ul>
     <p class="muted small">חלק שלא סומן תוך 24 שעות חוזר למאגר, כדי שהספר ייסגר.</p>
     <div class="linkbox small">שמרו את הקישור לעמוד הזה: <code>${esc(link)}</code> <button class="btn line sm" data-copy="${esc(link)}">העתקה</button></div>
@@ -682,3 +736,54 @@ export const loading = () => `<div class="loading skel" aria-label="טוען">
 export const errorPage = (msg) => `<section class="band"><div class="panel narrow center"><h1 class="t">משהו השתבש</h1><p>${esc(msg)}</p><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
 
 export { MAX_AMB_BOOKS };
+
+// ---------------- נר ותמונה ----------------
+function memorial(c, photo) {
+  const ner = c.dedication_type === 'לעילוי נשמת';
+  if (!photo && !ner) return '';
+  return `<div class="memo">${photo ? `<img class="memo-img" src="${esc(photo)}" alt="${esc(c.names)}">` : ''}${ner ? `<span class="memo-ner">${NER}<small>נר זיכרון</small></span>` : ''}</div>`;
+}
+
+// ---------------- תזכורת ביומן ----------------
+function calRemind(units, c, link) {
+  const open = units.filter((x) => x.s === 'mine' && x.exp);
+  if (!open.length) return '';
+  const exp = Math.min(...open.map((x) => x.exp));
+  let at = exp - 3 * 3600000;
+  if (at < Date.now() + 20 * 60000) at = Date.now() + 20 * 60000;
+  const f = (t) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`לסיים תהילים: ${c.title}`)}&dates=${f(at)}/${f(at + 15 * 60000)}&details=${encodeURIComponent(`${c.dedication_type} ${c.names}\nהחלקים שלי: ${link}`)}`;
+  return `<p class="cal"><a class="btn line sm" target="_blank" rel="noopener" href="${esc(url)}">${I.clock} תזכורת ביומן</a><small class="muted">${esc(timeLeft(exp))} עד שהחלק חוזר למאגר</small></p>`;
+}
+
+// ---------------- ערכת שיתוף: תמונה וקוד סריקה ----------------
+export function sharePage(c, base) {
+  const link = `${base}/c/${c.slug}`;
+  return `${dedBar(c)}
+  <section class="sky slim"><div class="wrap"><p class="eyebrow">${I.share} ערכת שיתוף</p><h1>שיתוף הגיוס</h1>
+    <p class="lead">תמונה מוכנה לוואטסאפ ומודעה עם קוד סריקה לתלייה.</p></div></section>
+  <section class="band lift"><div class="panel narrow">
+    <h2 class="h">תמונה לשיתוף</h2>
+    <p class="muted">ההקדשה, ההתקדמות וקוד סריקה בתמונה אחת. מתאימה לקבוצות ולסטטוס.</p>
+    <div class="shimg"><canvas id="shcv" width="1080" height="1350" aria-label="תמונת השיתוף"></canvas></div>
+    <div class="row center-row">
+      <button class="btn gold" data-shimg-send>${I.share} שליחת התמונה</button>
+      <button class="btn line" data-shimg-dl>הורדה לטלפון</button>
+    </div>
+    <h2 class="h" style="margin-top:30px">מודעה להדפסה</h2>
+    <p class="muted">לתלייה בבית הכנסת, בעבודה או בבית. סורקים עם מצלמת הטלפון ומגיעים ישר לגיוס.</p>
+    <div class="poster" id="poster">
+      <div class="po-ded">${esc(c.dedication_type)}</div>
+      <div class="po-names">${esc(c.names)}</div>
+      ${c.dedication_type === 'לרפואת' ? '<div class="po-sub">בתוך שאר חולי ישראל</div>' : c.dedication_type === 'לעילוי נשמת' ? '<div class="po-sub">ת.נ.צ.ב.ה</div>' : ''}
+      <div class="po-title">${esc(c.title)}</div>
+      ${qrSvg(link)}
+      <div class="po-cta">סרקו, קחו פרק תהילים והצטרפו</div>
+      <div class="po-link">${esc(link)}</div>
+    </div>
+    <p class="center"><button class="btn" data-print>הדפסת המודעה</button></p>
+    <h2 class="h" style="margin-top:30px">קישור</h2>
+    ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
+    <p class="center" style="margin-top:18px"><a class="btn line" href="#/c/${esc(c.slug)}">לדף הגיוס</a></p>
+  </div></section>`;
+}

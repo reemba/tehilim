@@ -2,6 +2,7 @@ import * as v from './views.js';
 import * as data from './data.js';
 import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo } from './units.js';
 import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
+import { drawShareImage, canvasBlob, shrinkPhoto } from './share.js';
 
 const app = document.getElementById('app');
 const BASE = `${location.origin}${location.pathname}#`;
@@ -72,6 +73,20 @@ function animateProgress() {
 
 // הכפתור הצף נעלם כשטופס הלקיחה כבר על המסך
 let stickyObs = null;
+let shareCtx = null;
+
+// ציור תמונת השיתוף בעמוד ערכת השיתוף
+async function paintShare() {
+  const cv = document.getElementById('shcv');
+  if (!cv || !shareCtx) return;
+  const { c, photo } = shareCtx;
+  const U = perBook(c.scheme); const goal = c.goal_books * U;
+  const pct = goal ? Math.min(100, (c.done_units / goal) * 100) : 0;
+  const ms = v.nextMilestone(c); const cd = v.countdown(c);
+  const line2 = c.done_units >= U ? `נאמרו ${Math.floor(c.done_units / U)} ספרים מתוך ${c.goal_books}` : ms ? ms.text : `יעד: ${c.goal_books} ספרי תהילים`;
+  await drawShareImage(cv, { c, photo, link: `${BASE}/c/${c.slug}`, pct, line2, cd: cd && !cd.ended ? `⏳ ${cd.text}` : '' });
+}
+const shareText = (c) => `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:\n${BASE}/c/${c.slug}`;
 function stickyWatch() {
   stickyObs?.disconnect();
   const st = document.querySelector('.sticky-cta'); const tk = document.getElementById('take');
@@ -86,7 +101,10 @@ async function render() {
   const msg = flash; flash = '';
   let m;
   const page = async () => {
-    if (path === '/') return v.home(await data.listCampaigns());
+    if (path === '/') {
+      const [list, pending] = await Promise.all([data.listCampaigns(), data.pendingMine().catch(() => [])]);
+      return v.home(list, pending);
+    }
     if (path === '/new') {
       await data.authReady;
       if (!data.currentUser()) return v.signInPage('פתיחת גיוס תהילים', 'כדי לפתוח גיוס צריך להתחבר עם חשבון גוגל. כך תוכלו לחזור לגיוס, לערוך אותו ולהגדיל את היעד מכל מכשיר.');
@@ -115,14 +133,21 @@ async function render() {
       if (!data.currentUser()) return v.signInPage('עריכת הגיוס', 'כדי לערוך צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
       if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לערוך אותו. ודאו שהתחברתם עם אותו חשבון גוגל.');
       document.title = `עריכה · ${c.title}`;
-      return v.editPage(c);
+      return v.editPage(c, '', c, await data.getPhoto(m[1]));
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
-      const [c, recent, kabs, holders] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1]), data.listKabbalot(m[1]).catch(() => []), data.listHolders(m[1])]);
+      const [c, recent, kabs, holders, photo] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1]), data.listKabbalot(m[1]).catch(() => []), data.listHolders(m[1]), data.getPhoto(m[1])]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       await data.authReady;
-      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c) });
+      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo });
+    }
+    if ((m = path.match(/^\/share\/([\w-]+)$/))) {
+      const [c, photo] = await Promise.all([data.getCampaign(m[1]), data.getPhoto(m[1])]);
+      if (!c) return v.notFound();
+      document.title = `שיתוף · ${c.title}`;
+      shareCtx = { c, photo };
+      return v.sharePage(c, BASE);
     }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
@@ -132,12 +157,14 @@ async function render() {
     }
     if ((m = path.match(/^\/t\/([\w.-]+)$/))) {
       const cm = await data.getCommitment(m[1]);
+      if (cm) data.rememberToken(m[1]);
       return cm ? v.minePage(cm, BASE) : v.notFound();
     }
     if ((m = path.match(/^\/r\/([\w.-]+)\/(\d+)$/))) {
       const [cm, text] = await Promise.all([data.getCommitment(m[1]), getText()]);
       const u = Number(m[2]);
       if (!cm || !cm.units.some((x) => x.u === u)) return v.notFound();
+      data.rememberToken(m[1]);
       return v.readPage({ cm, u, text, fs });
     }
     return v.notFound();
@@ -149,6 +176,7 @@ async function render() {
       show(html);
       const cm = path.match(/^\/c\/([\w-]+)(?:\/b\/\d+)?$/);
       if (cm) { watch(cm[1]); animateProgress(); } else { unwatch?.(); unwatch = null; }
+      if (path.startsWith('/share/')) paintShare();
       stickyWatch();
     }
   } catch (e) {
@@ -245,8 +273,48 @@ document.addEventListener('submit', async (e) => {
   }
 });
 
+// ---------- תמונה לגיוס ----------
+const photoStatus = (t) => { const el = document.querySelector('.ph-st'); if (el) el.textContent = t; };
+document.addEventListener('change', async (e) => {
+  const inp = e.target.closest('[data-photo]');
+  if (!inp || !inp.files?.[0]) return;
+  photoStatus('מעלה…');
+  try {
+    const img = await shrinkPhoto(inp.files[0]);
+    await data.setPhoto(inp.dataset.photo, img);
+    photoStatus('✓ התמונה נשמרה');
+    setTimeout(render, 700);
+  } catch (err) {
+    console.error(err);
+    photoStatus(err instanceof data.UserError ? err.message : 'לא הצלחנו לקרוא את התמונה. נסו תמונה אחרת.');
+  }
+});
+
 // ---------- לחיצות ----------
 document.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-print]')) { window.print(); return; }
+  const sh = e.target.closest('[data-shimg-send], [data-shimg-dl]');
+  if (sh && shareCtx) {
+    const cv = document.getElementById('shcv');
+    const blob = await canvasBlob(cv);
+    const file = new File([blob], `tehilim-${shareCtx.c.slug}.png`, { type: 'image/png' });
+    if (sh.dataset.shimgSend !== undefined && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], text: shareText(shareCtx.c) }); } catch { /* בוטל */ }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = file.name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if (sh.dataset.shimgSend !== undefined) toast('התמונה ירדה לטלפון. אפשר לצרף אותה בוואטסאפ.');
+    return;
+  }
+  const pd = e.target.closest('[data-photo-del]');
+  if (pd) {
+    if (!confirm('להסיר את התמונה?')) return;
+    try { await data.setPhoto(pd.dataset.photoDel, null); render(); } catch (err) { photoStatus(describeError(err)); }
+    return;
+  }
   const cp = e.target.closest('[data-copy]');
   if (cp) {
     try {

@@ -185,7 +185,7 @@ export async function deleteCampaign(slug) {
       const s = await getDocs(collection(campRef(slug), sub));
       s.docs.forEach((d) => refs.push(d.ref));
     }
-    refs.push(campRef(slug));
+    refs.push(doc(campRef(slug), 'media', 'photo'), campRef(slug));
     for (let i = 0; i < refs.length; i += 450) {
       const b = writeBatch(db);
       refs.slice(i, i + 450).forEach((r) => b.delete(r));
@@ -370,7 +370,7 @@ export async function getCommitment(full) {
     let s;
     if (st.c !== token) s = st.s === 'done' || st.s === 'taken' ? 'released' : 'reclaim';
     else s = st.s === 'done' ? 'done' : st.s === 'expired' ? 'reclaim' : 'mine';
-    return { u, s };
+    return { u, s, exp: s === 'mine' ? ms(holder.u[u].at) + HOLD_MS : 0 };
   });
   return { token: full, name: cm.name, c, holder, units };
 }
@@ -435,4 +435,46 @@ export async function markDone(full, only) {
     };
   }));
   return res;
+}
+
+// ---------- תמונה לגיוס (נשמרת כתמונה קטנה בתוך המאגר) ----------
+const photoRef = (slug) => doc(campRef(slug), 'media', 'photo');
+export async function getPhoto(slug) {
+  try { const d = await getDoc(photoRef(slug)); return d.exists() ? d.data().img : null; } catch { return null; }
+}
+export async function setPhoto(slug, img) {
+  try {
+    if (img) await setDoc(photoRef(slug), { img, updated_at: serverTimestamp() });
+    else await deleteDoc(photoRef(slug));
+  } catch (e) {
+    if (e?.code === 'permission-denied') throw new UserError('שמירת התמונה נחסמה. כנראה שכללי האבטחה החדשים עוד לא פורסמו.');
+    throw e;
+  }
+}
+
+// ---------- הקישורים האישיים של המכשיר הזה (בשביל תזכורת בדף הבית) ----------
+const MINE_KEY = 'tehillim-mine';
+export function rememberToken(full) {
+  try {
+    const list = JSON.parse(localStorage.getItem(MINE_KEY) || '[]').filter((t) => t !== full);
+    list.unshift(full);
+    localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, 8)));
+  } catch { /* אין אחסון */ }
+}
+export function forgetToken(full) {
+  try {
+    const list = JSON.parse(localStorage.getItem(MINE_KEY) || '[]').filter((t) => t !== full);
+    localStorage.setItem(MINE_KEY, JSON.stringify(list));
+  } catch { /* אין אחסון */ }
+}
+// החלקים שעוד מחכים לקריאה, מכל הקישורים ששמורים במכשיר
+export async function pendingMine() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(MINE_KEY) || '[]').slice(0, 4); } catch { return []; }
+  const out = await Promise.all(list.map((t) => getCommitment(t).catch(() => null)));
+  return out.filter(Boolean).map((cm) => {
+    const open = cm.units.filter((x) => x.s === 'mine' || x.s === 'reclaim');
+    if (!open.length) forgetToken(cm.token);
+    return { cm, open, exp: Math.min(...open.map((x) => x.exp || Infinity)) };
+  }).filter((x) => x.open.length);
 }
