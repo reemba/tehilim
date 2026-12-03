@@ -5,12 +5,12 @@ PICTURE: קשת אבן שבתוכה רשת היחידות של הספר, מתמ�
 COLOUR and TYPE: תכלת עמוקה, זהב ואבן ירושלמית; פרנק־רוהל לכותרות, נוטו סריף לטקסט הקודש, אסיסטנט לממשק.
 LAYOUT: פס הקדשה קבוע למעלה, קשת לצד הכותרת, כרטיסים, ועמוד קריאה כדף סידור.
 */
-:root{color-scheme:light dark;
-  --bg:light-dark(#f6f1e7,#0e1828);--stone:light-dark(#ece3d1,#16233a);--card:light-dark(#fffdf8,#132036);
-  --ink:light-dark(#1e2a3d,#efe7d6);--muted:light-dark(#6b6355,#a9a08d);
-  --tchelet:light-dark(#24477f,#8fb0e6);--tchelet-deep:light-dark(#1a3563,#0a1322);
-  --gold:light-dark(#b0862f,#d9b56a);--gold-soft:light-dark(#ead9aa,#5a4a28);--line:light-dark(#e0d5bf,#263652);
-  --ok:light-dark(#2f7a46,#7fd19a);--err:light-dark(#a3302a,#f19a92)}
+:root{color-scheme:light;
+  --bg:#f6f1e7;--stone:#ece3d1;--card:#fffdf8;
+  --ink:#1e2a3d;--muted:#6b6355;
+  --tchelet:#24477f;--tchelet-deep:#1a3563;
+  --gold:#b0862f;--gold-soft:#ead9aa;--line:#e0d5bf;
+  --ok:#2f7a46;--err:#a3302a}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:80px}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Assistant",Arial,sans-serif;overflow-x:clip}
@@ -52,7 +52,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:28px 16px 40p
 .btn.big{min-height:54px;padding:12px 30px;font-size:19px}
 
 .bar{position:relative;height:10px;background:var(--stone);border-radius:99px;overflow:hidden;margin:6px 0}
-.band.tint .bar,.card .bar{background:light-dark(#e6dcc6,#1d2c46)}
+.band.tint .bar,.card .bar{background:#e6dcc6}
 .bar span{position:absolute;inset-block:0;inset-inline-start:0;border-radius:99px}
 .bar .tk{background:var(--gold-soft)}.bar .dn{background:linear-gradient(90deg,var(--gold),#e8c77a)}
 
@@ -92,7 +92,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:15px;margi
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px}
 .opt span{display:block;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;background:var(--bg)}
 .opt small{display:block;color:var(--muted);font-size:14px}
-.opt input:checked+span{border-color:var(--gold);background:light-dark(#fbf3de,#2a2414)}
+.opt input:checked+span{border-color:var(--gold);background:#fbf3de}
 
 .ambs{display:flex;flex-direction:column;gap:8px}
 .amb{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;text-decoration:none;color:inherit}
@@ -105,8 +105,8 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:15px;margi
 .share .linkbox{margin-bottom:10px}
 .linkbox{background:var(--stone);padding:9px 12px;border-radius:10px}
 .linkbox code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;font-size:14px}
-.flash{max-width:1180px;margin:16px auto 0;background:light-dark(#e9f4ec,#173022);color:var(--ok);padding:12px 16px;border-radius:12px;font-weight:700;text-align:center}
-.error{background:light-dark(#fbeceb,#3a1a18);color:var(--err);padding:10px 14px;border-radius:10px;margin:0}
+.flash{max-width:1180px;margin:16px auto 0;background:#e9f4ec;color:var(--ok);padding:12px 16px;border-radius:12px;font-weight:700;text-align:center}
+.error{background:#fbeceb;color:var(--err);padding:10px 14px;border-radius:10px;margin:0}
 
 .intro .hero{align-items:start}
 .steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:12px}

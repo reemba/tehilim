@@ -69,8 +69,17 @@ async function render() {
     if (id === renderId) show(html);
   } catch (e) {
     console.error(e);
-    if (id === renderId) show(v.errorPage(e instanceof data.UserError ? e.message : 'לא הצלחנו לטעון את העמוד. בדקו את החיבור ונסו שוב.'));
+    if (id === renderId) show(v.errorPage(describeError(e)));
   }
+}
+
+function describeError(e) {
+  if (e instanceof data.UserError) return e.message;
+  const code = e?.code || '';
+  if (code === 'permission-denied') return `אין הרשאה לקרוא מהמאגר. כנראה שכללי האבטחה עוד לא פורסמו ב-Firebase. (${code})`;
+  if (code === 'unavailable') return `אין חיבור למאגר הנתונים. בדקו את החיבור לאינטרנט ונסו שוב. (${code})`;
+  if (code === 'failed-precondition') return `המאגר עדיין לא מוכן. (${code}: ${e.message})`;
+  return `לא הצלחנו לטעון את העמוד. (${code || e?.message || 'unknown'})`;
 }
 
 // ---------- טפסים ----------
@@ -120,7 +129,7 @@ document.addEventListener('submit', async (e) => {
   } catch (err) {
     console.error(err);
     if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; }
-    const msg = err instanceof data.UserError ? err.message : 'הפעולה לא הצליחה. נסו שוב.';
+    const msg = describeError(err);
     form.insertAdjacentHTML('afterbegin', `<p class="error">${v.esc(msg)}</p>`);
   }
 });
