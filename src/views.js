@@ -261,7 +261,7 @@ export function newCampaign(err = '', v = {}) {
   </div></section>`;
 }
 
-const BRAND = '<a href="#/" class="brand"><svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 9.5V51M25 11.5V44.5M30 13.5V38M35 15V31M40 16.5V24.5" stroke-width="1.8"/><path d="M14 7C22 1 31 14 40 13.5 46 13 49 7 53 10" stroke-width="5"/><path d="M53 10 18 57" stroke-width="6.5"/><path d="M14 7V56" stroke-width="5"/><path d="M9.5 57.5H22.5" stroke-width="4.5"/><circle cx="14" cy="6" r="3.4" fill="currentColor" stroke="none"/></svg>שותפים בתהילים</a>';
+const BRAND = '<a href="#/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5c7 0 15 5 16.5 13 .7 4-1.3 8-4.5 10H9" stroke-width="2.2"/><path d="M9 2.6V30.4" stroke-width="2.2"/><path d="M13 9.5V28M17 12v16M21 16v12" stroke-width="1.6"/></svg>שותפים בתהילים</a>';
 export function topBar(u, admin, reads) {
   const links = (reads ? '<a href="#/reads" class="top-link">מה קראתי</a>' : '') + (u
     ? `${admin ? '<a href="#/admin" class="top-link">ניהול האתר</a>' : ''}<a href="#/my" class="top-link">הגיוסים שלי</a>`
