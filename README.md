@@ -51,3 +51,12 @@ npm run emulators
 `public/tehillim.json` נוצר בעזרת `tools/build-text.py` מתוך
 Open Scriptures Hebrew Bible (על בסיס כתב יד לנינגרד, CC BY 4.0, נדרש קרדיט – מופיע בעמוד הקריאה).
 הוסרו טעמי המקרא; הקרי בגוף הטקסט והכתיב בסוגריים.
+
+## התחברות וניהול
+
+- מי שפותח גיוס מתחבר עם חשבון גוגל (Firebase Authentication). קוראים ושגרירים לא מתחברים.
+- בעמוד "הגיוסים שלי" (`#/my`) מי שפתח גיוס רואה את הגיוסים שלו, עורך אותם ומגדיל את היעד.
+- מנהל האתר (`#/admin`) רואה את כל הגיוסים, עורך, מסתיר מדף הבית ומוחק.
+  כתובת המנהל מוגדרת בשני מקומות: `ADMIN_EMAILS` ב־`src/data.js` ו־`isAdmin()` ב־`firestore.rules`.
+- הגדרות חד־פעמיות ב־Firebase: להפעיל את Google ב־Authentication → Sign-in method,
+  ולהוסיף את `reemba.github.io` ב־Authentication → Settings → Authorized domains.

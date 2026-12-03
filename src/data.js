@@ -8,8 +8,12 @@
 import { initializeApp } from 'firebase/app';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
-  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch,
+  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc,
 } from 'firebase/firestore';
+import {
+  getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
+  onAuthStateChanged, signInWithCredential,
+} from 'firebase/auth';
 import { firebaseConfig } from './config.js';
 import { perBook, MAX_AMB_BOOKS } from './units.js';
 
@@ -18,6 +22,41 @@ const db = getFirestore(app);
 if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
   connectFirestoreEmulator(db, location.hostname, 8080);
 }
+
+// ---------- התחברות (רק למי שפותח ומנהל גיוסים) ----------
+// מנהל האתר. אותה כתובת מופיעה גם בכללי האבטחה, ושם נעשית הבדיקה האמיתית.
+export const ADMIN_EMAILS = ['tehilimlekolam@gmail.com'];
+const auth = getAuth(app);
+auth.languageCode = 'he';
+const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+if (LOCAL) {
+  connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true });
+  // לבדיקות בלבד: התחברות מדומה במחשב המקומי
+  window.__testSignIn = (email) => signInWithCredential(auth,
+    GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name: email.split('@')[0] })));
+}
+let user = null;
+let resolveReady;
+export const authReady = new Promise((r) => { resolveReady = r; });
+const listeners = new Set();
+onAuthStateChanged(auth, (u) => { user = u; resolveReady(); listeners.forEach((f) => f(u)); });
+export const onUser = (f) => listeners.add(f);
+export const currentUser = () => user;
+export const isAdmin = (u = user) => !!u && u.emailVerified && ADMIN_EMAILS.includes(u.email);
+export const canEdit = (c, u = user) => !!u && (c.owner === u.uid || isAdmin(u));
+
+export async function signIn() {
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (e) {
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+    if (e.code === 'auth/popup-blocked') throw new UserError('הדפדפן חסם את חלון ההתחברות. אפשרו חלונות קופצים ונסו שוב.');
+    if (e.code === 'auth/unauthorized-domain') throw new UserError('ההתחברות עוד לא הופעלה לכתובת הזו של האתר (auth/unauthorized-domain).');
+    if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/configuration-not-found') throw new UserError(`ההתחברות עם גוגל עוד לא הופעלה ב-Firebase (${e.code}).`);
+    throw new UserError(`ההתחברות לא הצליחה (${e.code || e.message}). אם פתחתם מתוך וואטסאפ, נסו לפתוח את האתר בדפדפן רגיל.`);
+  }
+}
+export const signOut = () => fbSignOut(auth);
 
 export const HOLD_MS = 24 * 60 * 60 * 1000; // יחידה שלא סומנה חוזרת למאגר אחרי 24 שעות
 export const OPEN = 'open';
@@ -62,8 +101,8 @@ export async function getCampaign(slug) {
 }
 
 export async function listCampaigns() {
-  const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(30)));
-  return s.docs.map((d) => ({ ...d.data(), slug: d.id }));
+  const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(60)));
+  return s.docs.map((d) => ({ ...d.data(), slug: d.id })).filter((c) => !c.hidden).slice(0, 30);
 }
 
 export async function getHolder(slug, h) {
@@ -76,43 +115,62 @@ export async function recentJoins(slug) {
   return s.docs.map((d) => d.data());
 }
 
-// ---------- יצירה ----------
-// מי שפותח גיוס מקבל מפתח ניהול סודי. המפתח נשמר במסמך שאי אפשר לקרוא (private/key),
-// וכללי האבטחה בודקים אותו בכל עריכה.
-const ADMIN_KEY = (slug) => `tehillim-admin:${slug}`;
-export const savedAdminKey = (slug) => { try { return localStorage.getItem(ADMIN_KEY(slug)); } catch { return null; } };
-export const rememberAdminKey = (slug, key) => { try { localStorage.setItem(ADMIN_KEY(slug), key); } catch { /* אין אחסון */ } };
-
+// ---------- יצירה וניהול ----------
 export async function createCampaign(f) {
+  if (!user) throw new UserError('כדי לפתוח גיוס צריך להתחבר.');
   const slug = rid(7);
-  const key = rid(16);
-  const b = writeBatch(db);
-  b.set(campRef(slug), {
+  await setDoc(campRef(slug), {
     title: f.title, dedication_type: f.dedication_type, names: f.names, description: f.description,
     goal_books: f.goal_books, end_date: f.end_date, scheme: f.scheme,
     next_unit: 0, done_units: 0, people: 0, ambassadors_count: 0, dmap: {}, hs: {},
+    owner: user.uid, hidden: false,
     created_at: serverTimestamp(),
   });
-  b.set(doc(campRef(slug), 'private', 'key'), { k: key, created_at: serverTimestamp() });
-  await b.commit();
-  rememberAdminKey(slug, key);
   return slug;
 }
 
 export const EDITABLE = ['title', 'dedication_type', 'names', 'description', 'goal_books', 'end_date'];
 
-// עריכת פרטי הגיוס. באותה פעולה נכתב "ניסיון" עם המפתח, והכללים משווים אותו למפתח השמור.
-export async function updateCampaign(slug, key, fields) {
-  const b = writeBatch(db);
-  b.set(doc(campRef(slug), 'private', 'attempt'), { k: key, t: serverTimestamp() });
-  b.update(campRef(slug), Object.fromEntries(EDITABLE.map((k) => [k, fields[k]])));
+const denied = (e, msg) => { if (e.code === 'permission-denied') throw new UserError(msg); throw e; };
+
+export async function updateCampaign(slug, fields) {
+  await updateDoc(campRef(slug), Object.fromEntries(EDITABLE.map((k) => [k, fields[k]])))
+    .catch((e) => denied(e, 'אין לכם הרשאה לערוך את הגיוס הזה.'));
+}
+
+export async function myCampaigns() {
+  await authReady;
+  if (!user) return [];
+  const s = await getDocs(query(collection(db, 'campaigns'), where('owner', '==', user.uid)));
+  return s.docs.map((d) => ({ ...d.data(), slug: d.id }))
+    .sort((a, b) => ms(b.created_at) - ms(a.created_at));
+}
+
+// ---------- מנהל האתר ----------
+export async function allCampaigns() {
+  const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(300)));
+  return s.docs.map((d) => ({ ...d.data(), slug: d.id }));
+}
+
+export async function setHidden(slug, hidden) {
+  await updateDoc(campRef(slug), { hidden }).catch((e) => denied(e, 'רק מנהל האתר יכול להסתיר גיוס.'));
+}
+
+// מחיקה מלאה: הגיוס וכל מה שבתוכו
+export async function deleteCampaign(slug) {
   try {
-    await b.commit();
-  } catch (e) {
-    if (e.code === 'permission-denied') throw new UserError('השמירה נדחתה. ודאו שנכנסתם מקישור הניהול המלא.');
-    throw e;
-  }
-  rememberAdminKey(slug, key);
+    const refs = [];
+    for (const sub of ['holders', 'commitments', 'joins']) {
+      const s = await getDocs(collection(campRef(slug), sub));
+      s.docs.forEach((d) => refs.push(d.ref));
+    }
+    refs.push(campRef(slug));
+    for (let i = 0; i < refs.length; i += 450) {
+      const b = writeBatch(db);
+      refs.slice(i, i + 450).forEach((r) => b.delete(r));
+      await b.commit();
+    }
+  } catch (e) { denied(e, 'רק מנהל האתר יכול למחוק גיוס.'); }
 }
 
 const newHolder = (kind, name, message, ranges, size) => ({

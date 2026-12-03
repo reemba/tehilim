@@ -34,22 +34,42 @@ async function render() {
   let m;
   const page = async () => {
     if (path === '/') return v.home(await data.listCampaigns());
-    if (path === '/new') return v.newCampaign();
+    if (path === '/new') {
+      await data.authReady;
+      if (!data.currentUser()) return v.signInPage('פתיחת גיוס תהילים', 'כדי לפתוח גיוס צריך להתחבר עם חשבון גוגל. כך תוכלו לחזור לגיוס, לערוך אותו ולהגדיל את היעד מכל מכשיר.');
+      return v.newCampaign();
+    }
     if ((m = path.match(/^\/created\/([\w-]+)$/))) {
       const c = await data.getCampaign(m[1]);
-      return c ? v.created(c, BASE, data.savedAdminKey(m[1])) : v.notFound();
+      return c ? v.created(c, BASE) : v.notFound();
     }
-    if ((m = path.match(/^\/m\/([\w-]+)\.([\w-]+)$/))) {
+    if (path === '/my') {
+      await data.authReady;
+      const u = data.currentUser();
+      if (!u) return v.signInPage('הגיוסים שלי', 'התחברו עם חשבון הגוגל שבו פתחתם את הגיוסים, כדי לראות ולנהל אותם.');
+      return v.myPage(await data.myCampaigns(), u);
+    }
+    if (path === '/admin') {
+      await data.authReady;
+      if (!data.currentUser()) return v.signInPage('ניהול האתר', 'הכניסה לניהול האתר היא עם חשבון הגוגל של מנהל האתר.');
+      if (!data.isAdmin()) return v.errorPage('החשבון הזה אינו מנהל האתר.');
+      return v.adminPage(await data.allCampaigns());
+    }
+    if ((m = path.match(/^\/edit\/([\w-]+)$/))) {
+      await data.authReady;
       const c = await data.getCampaign(m[1]);
       if (!c) return v.notFound();
-      document.title = `ניהול · ${c.title}`;
-      return v.editPage(c, m[2], BASE);
+      if (!data.currentUser()) return v.signInPage('עריכת הגיוס', 'כדי לערוך צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
+      if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לערוך אותו. ודאו שהתחברתם עם אותו חשבון גוגל.');
+      document.title = `עריכה · ${c.title}`;
+      return v.editPage(c);
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
       const [c, recent] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1])]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
-      return v.campaignPage({ c, recent, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, adminKey: data.savedAdminKey(m[1]) });
+      await data.authReady;
+      return v.campaignPage({ c, recent, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c) });
     }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
@@ -105,10 +125,10 @@ async function submit(action, f) {
     if (!val.title || !val.names || !val.goal_books) return show(v.newCampaign(MISSING, f));
     return go(`/created/${await data.createCampaign(val)}`);
   }
-  if ((m = action.match(/^edit:([\w-]+)\.([\w-]+)$/))) {
+  if ((m = action.match(/^edit:([\w-]+)$/))) {
     const val = details();
     if (!val.title || !val.names || !val.goal_books) throw new data.UserError(MISSING);
-    await data.updateCampaign(m[1], m[2], val);
+    await data.updateCampaign(m[1], val);
     return go(`/c/${m[1]}`, 'השינויים נשמרו.');
   }
   if ((m = action.match(/^amb:([\w-]+)$/))) {
@@ -156,6 +176,35 @@ document.addEventListener('click', async (e) => {
       const t = cp.textContent; cp.textContent = 'הועתק ✓';
       setTimeout(() => { cp.textContent = t; }, 1800);
     } catch { /* אין הרשאה להעתקה */ }
+    return;
+  }
+  const si = e.target.closest('[data-signin]');
+  if (si) {
+    si.disabled = true;
+    try { await data.signIn(); } catch (err) {
+      si.insertAdjacentHTML('afterend', `<p class="error" style="margin-top:12px">${v.esc(err.message)}</p>`);
+    }
+    si.disabled = false;
+    return;
+  }
+  if (e.target.closest('[data-signout]')) { await data.signOut(); go('/'); return; }
+  const ga = e.target.closest('[data-goal-add]');
+  if (ga) {
+    const inp = document.querySelector('[name=goal_books]');
+    inp.value = Math.min(1000, (Number(inp.value) || 0) + Number(ga.dataset.goalAdd));
+    return;
+  }
+  const hd = e.target.closest('[data-hide]');
+  if (hd) {
+    hd.disabled = true;
+    try { await data.setHidden(hd.dataset.hide, hd.dataset.v === '1'); render(); } catch (err) { hd.disabled = false; alert(err.message); }
+    return;
+  }
+  const dl = e.target.closest('[data-del]');
+  if (dl) {
+    if (!confirm(`למחוק לגמרי את הגיוס "${dl.dataset.title}"? אי אפשר לבטל את המחיקה.`)) return;
+    dl.disabled = true; dl.textContent = 'מוחק…';
+    try { await data.deleteCampaign(dl.dataset.del); render(); } catch (err) { dl.disabled = false; dl.textContent = 'מחיקה'; alert(err.message); }
     return;
   }
   const sc = e.target.closest('[data-scroll]');
@@ -238,6 +287,16 @@ function confetti(count = 160) {
     if (++t < 160) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
   })();
 }
+
+const top = document.getElementById('top');
+const drawTop = (u) => { top.innerHTML = v.topBar(u, data.isAdmin(u)); };
+drawTop(null);
+let firstAuth = true;
+data.onUser((u) => {
+  drawTop(u);
+  if (firstAuth) { firstAuth = false; return; }
+  render();
+});
 
 window.addEventListener('hashchange', () => { closeModal(); render(); });
 render();

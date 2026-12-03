@@ -13,6 +13,12 @@ service cloud.firestore {
     }
     function delta(f) { return request.resource.data[f] - resource.data[f]; }
 
+    // מנהל האתר: מזוהה לפי חשבון הגוגל שלו
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email in ['tehilimlekolam@gmail.com'];
+    }
+
     // 10 ספרים × 150 פרקים — הכמות המרבית ששגריר יכול לקחת בבת אחת
     function maxUnits() { return 1500; }
 
@@ -29,7 +35,9 @@ service cloud.firestore {
 
       allow create: if request.resource.data.keys().hasOnly([
             'title', 'dedication_type', 'names', 'description', 'goal_books', 'end_date', 'scheme',
-            'next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs', 'created_at'])
+            'next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs', 'owner', 'hidden', 'created_at'])
+        && request.auth != null && request.resource.data.owner == request.auth.uid
+        && request.resource.data.hidden == false
         && str(request.resource.data.title, 100)
         && str(request.resource.data.dedication_type, 40)
         && str(request.resource.data.names, 200)
@@ -45,19 +53,17 @@ service cloud.firestore {
         && request.resource.data.hs == {}
         && request.resource.data.created_at == request.time;
 
-      // עריכה ע"י מי שפתח את הגיוס: באותה פעולה נכתב private/attempt עם מפתח הניהול,
-      // והוא חייב להיות זהה למפתח השמור ולהיכתב באותו רגע בדיוק (כדי שאי אפשר יהיה להשתמש בניסיון ישן)
-      function keyDoc() { return /databases/$(database)/documents/campaigns/$(c)/private/key; }
-      function adminEdit() {
-        let a = getAfter(/databases/$(database)/documents/campaigns/$(c)/private/attempt);
+      // עריכת הפרטים: מי שפתח את הגיוס (מחובר) או מנהל האתר
+      function ownerEdit() {
         let d = request.resource.data;
-        return a != null && a.data.t == request.time && a.data.k == get(keyDoc()).data.k
+        return request.auth != null && (resource.data.get('owner', '') == request.auth.uid || isAdmin())
           && changedOnly(['title', 'dedication_type', 'names', 'description', 'goal_books', 'end_date'])
           && str(d.title, 100) && str(d.dedication_type, 40) && str(d.names, 200)
           && optStr(d.description, 2000) && inRange(d.goal_books, 1, 1000) && optStr(d.end_date, 10);
       }
 
-      allow update: if counters() || adminEdit();
+      allow update: if counters() || ownerEdit()
+        || (isAdmin() && changedOnly(['hidden']) && request.resource.data.hidden is bool);
 
       function counters() { return changedOnly(['next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs'])
         && inRange(delta('next_unit'), 0, 3000)
@@ -68,23 +74,7 @@ service cloud.firestore {
         && request.resource.data.dmap.diff(resource.data.dmap).affectedKeys().size() <= 10
         && request.resource.data.hs.diff(resource.data.hs).affectedKeys().size() <= 2; }
 
-      allow delete: if false;
-
-      // מפתח הניהול: נוצר רק יחד עם הגיוס עצמו, ואף אחד לא יכול לקרוא אותו
-      match /private/{d} {
-        allow read: if false;
-        allow create: if d == 'key'
-          && !exists(/databases/$(database)/documents/campaigns/$(c))
-          && existsAfter(/databases/$(database)/documents/campaigns/$(c))
-          && request.resource.data.keys().hasOnly(['k', 'created_at'])
-          && request.resource.data.k is string && request.resource.data.k.size() >= 16
-          && request.resource.data.created_at == request.time;
-        allow create, update: if d == 'attempt'
-          && request.resource.data.keys().hasOnly(['k', 't'])
-          && request.resource.data.t == request.time
-          && request.resource.data.k == get(/databases/$(database)/documents/campaigns/$(c)/private/key).data.k;
-        allow delete: if false;
-      }
+      allow delete: if isAdmin();
 
       // שגרירים והמאגר הכללי
       match /holders/{h} {
@@ -118,13 +108,13 @@ service cloud.firestore {
               && delta('size') == request.resource.data.ranges[resource.data.ranges.size()].n)
           );
 
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
 
       // העמוד האישי של קורא: אפשר לקרוא רק מי שמכיר את המזהה, ואי אפשר לקבל רשימה
       match /commitments/{t} {
         allow get: if true;
-        allow list: if false;
+        allow list: if isAdmin();
         allow create: if request.resource.data.keys().hasOnly(['name', 'holder', 'units', 'created_at'])
           && str(request.resource.data.name, 80)
           && str(request.resource.data.holder, 20)
@@ -132,7 +122,8 @@ service cloud.firestore {
           && request.resource.data.units.size() >= 1
           && request.resource.data.units.size() <= 10
           && request.resource.data.created_at == request.time;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isAdmin();
       }
 
       // רשימה ציבורית של מי שהצטרף (בלי המזהה הפרטי)
@@ -143,7 +134,8 @@ service cloud.firestore {
           && inRange(request.resource.data.n, 1, 10)
           && optStr(request.resource.data.holder_name, 80)
           && request.resource.data.created_at == request.time;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isAdmin();
       }
     }
   }
