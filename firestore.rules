@@ -1,0 +1,120 @@
+rules_version = '2';
+
+// כללי אבטחה. אין משתמשים מחוברים, ולכן הכללים מגבילים את מבנה הנתונים
+// ואת גודל כל שינוי: אי אפשר למחוק, לערוך פרטי גיוס, או לאפס מונים.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function str(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function optStr(v, max) { return v == null || (v is string && v.size() <= max); }
+    function inRange(x, lo, hi) { return x is int && x >= lo && x <= hi; }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function delta(f) { return request.resource.data[f] - resource.data[f]; }
+
+    // 10 ספרים × 150 פרקים — הכמות המרבית ששגריר יכול לקחת בבת אחת
+    function maxUnits() { return 1500; }
+
+    match /campaigns/{c} {
+      function campBefore() { return get(/databases/$(database)/documents/campaigns/$(c)).data; }
+      function campAfter() { return getAfter(/databases/$(database)/documents/campaigns/$(c)).data; }
+      // טווח חדש חייב להיות בתוך היחידות שהגיוס מקצה באותה פעולה
+      function freshRange(r) {
+        return r.keys().hasOnly(['s', 'n']) && r.s is int && inRange(r.n, 1, 1500)
+          && r.s >= campBefore().next_unit && r.s + r.n <= campAfter().next_unit;
+      }
+
+      allow read: if true;
+
+      allow create: if request.resource.data.keys().hasOnly([
+            'title', 'dedication_type', 'names', 'description', 'goal_books', 'end_date', 'scheme',
+            'next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs', 'created_at'])
+        && str(request.resource.data.title, 100)
+        && str(request.resource.data.dedication_type, 40)
+        && str(request.resource.data.names, 200)
+        && optStr(request.resource.data.description, 2000)
+        && inRange(request.resource.data.goal_books, 1, 1000)
+        && optStr(request.resource.data.end_date, 10)
+        && request.resource.data.scheme in ['chapters', 'month', 'week', 'books']
+        && request.resource.data.next_unit == 0
+        && request.resource.data.done_units == 0
+        && request.resource.data.people == 0
+        && request.resource.data.ambassadors_count == 0
+        && request.resource.data.dmap == {}
+        && request.resource.data.hs == {}
+        && request.resource.data.created_at == request.time;
+
+      allow update: if changedOnly(['next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs'])
+        && inRange(delta('next_unit'), 0, 3000)
+        && inRange(delta('done_units'), 0, 150)
+        && request.resource.data.done_units <= request.resource.data.next_unit
+        && inRange(delta('people'), 0, 1)
+        && inRange(delta('ambassadors_count'), 0, 1)
+        && request.resource.data.dmap.diff(resource.data.dmap).affectedKeys().size() <= 10
+        && request.resource.data.hs.diff(resource.data.hs).affectedKeys().size() <= 2;
+
+      allow delete: if false;
+
+      // שגרירים והמאגר הכללי
+      match /holders/{h} {
+        allow read: if true;
+
+        allow create: if request.resource.data.keys().hasOnly(
+              ['kind', 'name', 'message', 'ranges', 'size', 'u', 'done', 'people', 'created_at'])
+          && ((h == 'open' && request.resource.data.kind == 'open')
+              || (h != 'open' && request.resource.data.kind == 'amb'))
+          && str(request.resource.data.name, 80)
+          && optStr(request.resource.data.message, 300)
+          && request.resource.data.ranges is list
+          && request.resource.data.ranges.size() == 1
+          && freshRange(request.resource.data.ranges[0])
+          && request.resource.data.size == request.resource.data.ranges[0].n
+          && request.resource.data.done == 0
+          && inRange(request.resource.data.people, 0, 1)
+          && request.resource.data.u.size() <= 150
+          && request.resource.data.created_at == request.time;
+
+        allow update: if changedOnly(['u', 'done', 'people', 'size', 'ranges'])
+          && inRange(delta('done'), 0, 150)
+          && request.resource.data.done <= request.resource.data.size
+          && inRange(delta('people'), 0, 1)
+          && request.resource.data.u.diff(resource.data.u).affectedKeys().size() <= 150
+          && (
+            (request.resource.data.size == resource.data.size
+              && request.resource.data.ranges == resource.data.ranges)
+            || (request.resource.data.ranges.size() == resource.data.ranges.size() + 1
+              && freshRange(request.resource.data.ranges[resource.data.ranges.size()])
+              && delta('size') == request.resource.data.ranges[resource.data.ranges.size()].n)
+          );
+
+        allow delete: if false;
+      }
+
+      // העמוד האישי של קורא: אפשר לקרוא רק מי שמכיר את המזהה, ואי אפשר לקבל רשימה
+      match /commitments/{t} {
+        allow get: if true;
+        allow list: if false;
+        allow create: if request.resource.data.keys().hasOnly(['name', 'holder', 'units', 'created_at'])
+          && str(request.resource.data.name, 80)
+          && str(request.resource.data.holder, 20)
+          && request.resource.data.units is list
+          && request.resource.data.units.size() >= 1
+          && request.resource.data.units.size() <= 10
+          && request.resource.data.created_at == request.time;
+        allow update, delete: if false;
+      }
+
+      // רשימה ציבורית של מי שהצטרף (בלי המזהה הפרטי)
+      match /joins/{j} {
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasOnly(['name', 'n', 'holder_name', 'created_at'])
+          && str(request.resource.data.name, 80)
+          && inRange(request.resource.data.n, 1, 10)
+          && optStr(request.resource.data.holder_name, 80)
+          && request.resource.data.created_at == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

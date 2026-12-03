@@ -1,0 +1,221 @@
+import * as v from './views.js';
+import * as data from './data.js';
+import { scheme, perBook, MAX_AMB_BOOKS } from './units.js';
+
+const app = document.getElementById('app');
+const BASE = `${location.origin}${location.pathname}#`;
+const clean = (s, m) => String(s ?? '').trim().slice(0, m);
+const intIn = (x, a, b) => { const n = Number.parseInt(x, 10); return Number.isInteger(n) && n >= a && n <= b ? n : null; };
+
+let flash = '';
+let renderId = 0;
+const show = (html) => { app.innerHTML = html; };
+function go(path, msg = '') {
+  flash = msg;
+  const h = `#${path}`;
+  if (location.hash === h) render(); else location.hash = h;
+  window.scrollTo(0, 0);
+}
+
+// ---------- טקסט התהילים (נטען פעם אחת) ----------
+let textP = null;
+const getText = () => (textP ||= fetch('tehillim.json').then((r) => { if (!r.ok) throw new Error('הטקסט לא נטען'); return r.json(); }));
+
+// ---------- גודל גופן בקריאה ----------
+const FS_KEY = 'tehillim-fs';
+let fs = 26;
+try { fs = Number(localStorage.getItem(FS_KEY)) || 26; } catch { /* אין אחסון */ }
+
+// ---------- ניתוב ----------
+async function render() {
+  const id = ++renderId;
+  const path = location.hash.replace(/^#/, '') || '/';
+  const msg = flash; flash = '';
+  let m;
+  const page = async () => {
+    if (path === '/') return v.home(await data.listCampaigns());
+    if (path === '/new') return v.newCampaign();
+    if ((m = path.match(/^\/created\/([\w-]+)$/))) {
+      const c = await data.getCampaign(m[1]);
+      return c ? v.created(c, BASE) : v.notFound();
+    }
+    if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
+      const [c, recent] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1])]);
+      if (!c) return v.notFound();
+      document.title = `${c.title} · שותפים בתהילים`;
+      return v.campaignPage({ c, recent, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0 });
+    }
+    if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
+      const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
+      if (!c || !h) return v.notFound();
+      document.title = `${h.name} · ${c.title}`;
+      return v.holderPage({ c, h, base: BASE, flash: msg });
+    }
+    if ((m = path.match(/^\/t\/([\w.-]+)$/))) {
+      const cm = await data.getCommitment(m[1]);
+      return cm ? v.minePage(cm, BASE) : v.notFound();
+    }
+    if ((m = path.match(/^\/r\/([\w.-]+)\/(\d+)$/))) {
+      const [cm, text] = await Promise.all([data.getCommitment(m[1]), getText()]);
+      const u = Number(m[2]);
+      if (!cm || !cm.units.some((x) => x.u === u)) return v.notFound();
+      return v.readPage({ cm, u, text, fs });
+    }
+    return v.notFound();
+  };
+  if (!app.firstElementChild || app.querySelector('.loading')) show(v.loading());
+  try {
+    const html = await page();
+    if (id === renderId) show(html);
+  } catch (e) {
+    console.error(e);
+    if (id === renderId) show(v.errorPage(e instanceof data.UserError ? e.message : 'לא הצלחנו לטעון את העמוד. בדקו את החיבור ונסו שוב.'));
+  }
+}
+
+// ---------- טפסים ----------
+async function submit(action, f) {
+  let m;
+  if (action === 'new') {
+    const val = {
+      title: clean(f.title, 100),
+      dedication_type: v.DEDICATIONS.includes(f.dedication_type) ? f.dedication_type : v.DEDICATIONS[0],
+      names: clean(f.names, 200),
+      description: clean(f.description, 2000),
+      goal_books: intIn(f.goal_books, 1, 1000),
+      end_date: /^\d{4}-\d{2}-\d{2}$/.test(f.end_date || '') ? f.end_date : null,
+      scheme: ['chapters', 'month', 'week', 'books'].includes(f.scheme) ? f.scheme : 'chapters',
+    };
+    if (!val.title || !val.names || !val.goal_books) return show(v.newCampaign('נא למלא שם, כותרת ויעד בין 1 ל־1000 ספרים.', f));
+    return go(`/created/${await data.createCampaign(val)}`);
+  }
+  if ((m = action.match(/^amb:([\w-]+)$/))) {
+    const c = await data.getCampaign(m[1]);
+    const U = perBook(c.scheme);
+    const name = clean(f.name, 80);
+    const am = /^([bu])(\d+)$/.exec(f.amount || '');
+    const n = am ? (am[1] === 'b' ? Number(am[2]) * U : Number(am[2])) : 0;
+    if (!name || !n || n > U * MAX_AMB_BOOKS) return go(`/c/${m[1]}`, 'נא למלא שם ולבחור כמות.');
+    const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
+    return go(`/c/${m[1]}/a/${id}`, 'דף השגריר שלכם מוכן. שלחו את הקישור לחברים.');
+  }
+  if ((m = action.match(/^take:([\w-]+):([\w-]+)$/))) {
+    const c = await data.getCampaign(m[1]);
+    const name = clean(f.name, 80);
+    const count = intIn(f.count, 1, 10);
+    if (!name || !count || !scheme(c.scheme).readerCounts.includes(count)) throw new data.UserError('נא למלא שם ולבחור כמות.');
+    const { token } = await data.take(m[1], m[2], { name, count });
+    return go(`/t/${token}`);
+  }
+}
+
+document.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const btn = form.querySelector('button:not([type=button])');
+  form.querySelector('.error')?.remove();
+  if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'רגע…'; }
+  try {
+    await submit(form.dataset.action, Object.fromEntries(new FormData(form)));
+  } catch (err) {
+    console.error(err);
+    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; }
+    const msg = err instanceof data.UserError ? err.message : 'הפעולה לא הצליחה. נסו שוב.';
+    form.insertAdjacentHTML('afterbegin', `<p class="error">${v.esc(msg)}</p>`);
+  }
+});
+
+// ---------- לחיצות ----------
+document.addEventListener('click', async (e) => {
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    try {
+      await navigator.clipboard.writeText(cp.dataset.copy);
+      const t = cp.textContent; cp.textContent = 'הועתק ✓';
+      setTimeout(() => { cp.textContent = t; }, 1800);
+    } catch { /* אין הרשאה להעתקה */ }
+    return;
+  }
+  const sc = e.target.closest('[data-scroll]');
+  if (sc) {
+    e.preventDefault();
+    document.querySelector(sc.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const f = e.target.closest('[data-fs]');
+  if (f) {
+    fs = Math.max(18, Math.min(44, fs + Number(f.dataset.fs)));
+    document.querySelector('.reader .page')?.style.setProperty('--fs', `${fs}px`);
+    try { localStorage.setItem(FS_KEY, String(fs)); } catch { /* אין אחסון */ }
+    return;
+  }
+  const d = e.target.closest('[data-done]');
+  if (d) {
+    const m = location.hash.match(/^#\/r\/([\w.-]+)\/(\d+)$/);
+    if (!m) return;
+    d.disabled = true; d.textContent = 'רגע…';
+    try {
+      const res = await data.markDone(m[1], Number(d.dataset.done));
+      const cm = await data.getCommitment(m[1]);
+      confetti(res?.goalReached || res?.booksCompleted?.length ? 320 : 160);
+      celebrate(res, cm.c);
+      render();
+    } catch (err) {
+      console.error(err);
+      d.disabled = false; d.textContent = 'סיימתי ✓';
+      d.insertAdjacentHTML('afterend', '<p class="error">הסימון לא נשמר. נסו שוב.</p>');
+    }
+  }
+  if (e.target.closest('[data-close]') || e.target.id === 'modal') closeModal();
+});
+
+// ---------- חגיגות ----------
+const modal = document.getElementById('modal');
+function openModal(title, text, btn = 'אמן') {
+  modal.querySelector('h2').textContent = title;
+  modal.querySelector('p').textContent = text;
+  modal.querySelector('button').textContent = btn;
+  modal.classList.add('open');
+  setTimeout(() => modal.querySelector('button').focus(), 50);
+}
+function closeModal() { modal.classList.remove('open'); }
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+function celebrate(res, c) {
+  if (!res || !res.n) return;
+  const ded = `${c.dedication_type} ${c.names}`;
+  let msg = null;
+  if (res.goalReached) msg = ['הגיוס הושלם!', `הושלמו כל ${c.goal_books} ספרי התהילים ${ded}. יהי רצון שהתפילות יתקבלו ברחמים.`];
+  else if (res.booksCompleted?.length) msg = ['נסגר ספר תהילים שלם!', `ספר מס׳ ${res.booksCompleted.join(', ')} הושלם ${ded}. תודה שהיית חלק.`];
+  else if (res.holderComplete) msg = [`החלק של ${res.holderName} הושלם!`, `כל מה שלקח/ה ${res.holderName} נאמר ${ded}. יישר כוח!`];
+  else if (res.readerComplete) msg = ['תזכו למצוות!', `סיימת את כל מה שלקחת. יהי רצון שתפילתך תתקבל ברחמים ${ded}.`];
+  if (msg) setTimeout(() => openModal(...msg), 900);
+}
+
+const cv = document.getElementById('cf');
+const ctx = cv.getContext('2d');
+function confetti(count = 160) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const colors = ['#d9b56a', '#b0862f', '#24477f', '#8fb0e6', '#ffffff'];
+  const ps = Array.from({ length: count }, () => ({
+    x: innerWidth / 2 + (Math.random() - 0.5) * 160, y: innerHeight * 0.6,
+    vx: (Math.random() - 0.5) * 15, vy: -Math.random() * 17 - 6,
+    r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
+    w: 6 + Math.random() * 6, h: 4 + Math.random() * 6, c: colors[(Math.random() * colors.length) | 0],
+  }));
+  let t = 0;
+  (function frame() {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of ps) {
+      p.vy += 0.35; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
+    }
+    if (++t < 160) requestAnimationFrame(frame); else ctx.clearRect(0, 0, innerWidth, innerHeight);
+  })();
+}
+
+window.addEventListener('hashchange', () => { closeModal(); render(); });
+render();

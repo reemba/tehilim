@@ -1,0 +1,278 @@
+// שכבת הנתונים מול Firestore.
+//
+// campaigns/{c}                 גיוס: הגדרות, מונים, dmap (מה נאמר בכל ספר), hs (סיכום מחזיקים)
+// campaigns/{c}/holders/{h}     "מחזיק" = שגריר, או 'open' = המאגר הכללי למצטרפים ישירות.
+//                               ranges = טווחי היחידות שלו; u = מצב כל יחידה שנלקחה ע"י קורא
+// campaigns/{c}/commitments/{t} עמוד אישי של קורא (נקרא רק לפי מזהה)
+// campaigns/{c}/joins/{id}      רשימה ציבורית של מי שהצטרף
+import { initializeApp } from 'firebase/app';
+import {
+  getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
+  query, orderBy, limit, runTransaction, increment, serverTimestamp, setDoc,
+} from 'firebase/firestore';
+import { firebaseConfig } from './config.js';
+import { perBook, MAX_AMB_BOOKS } from './units.js';
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+  connectFirestoreEmulator(db, location.hostname, 8080);
+}
+
+export const HOLD_MS = 24 * 60 * 60 * 1000; // יחידה שלא סומנה חוזרת למאגר אחרי 24 שעות
+export const OPEN = 'open';
+
+const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
+const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => ALPHABET[b % 32]).join('');
+
+const campRef = (slug) => doc(db, 'campaigns', slug);
+const holderRef = (slug, h) => doc(db, 'campaigns', slug, 'holders', h);
+
+async function withRetry(fn, attempts = 8) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const retryable = ['permission-denied', 'aborted', 'failed-precondition', 'unavailable'].includes(e.code);
+      if (!retryable || i >= attempts - 1) throw e;
+      await new Promise((r) => setTimeout(r, 100 * 2 ** Math.min(i, 4) * (0.5 + Math.random())));
+    }
+  }
+}
+
+export class UserError extends Error {}
+
+// ---------- מצב יחידה ----------
+const ms = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now());
+export function unitState(holder, u, now = Date.now()) {
+  const e = holder.u?.[u];
+  if (!e) return { s: 'free' };
+  if (e.s === 'd') return { s: 'done', c: e.c };
+  if (now - ms(e.at) > HOLD_MS) return { s: 'expired', c: e.c };
+  return { s: 'taken', c: e.c };
+}
+export function* holderUnits(holder) {
+  for (const r of holder.ranges || []) for (let i = 0; i < r.n; i++) yield r.s + i;
+}
+
+// ---------- קריאה ----------
+export async function getCampaign(slug) {
+  const s = await getDoc(campRef(slug));
+  return s.exists() ? { ...s.data(), slug: s.id } : null;
+}
+
+export async function listCampaigns() {
+  const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(30)));
+  return s.docs.map((d) => ({ ...d.data(), slug: d.id }));
+}
+
+export async function getHolder(slug, h) {
+  const s = await getDoc(holderRef(slug, h));
+  return s.exists() ? { ...s.data(), id: s.id } : null;
+}
+
+export async function recentJoins(slug) {
+  const s = await getDocs(query(collection(campRef(slug), 'joins'), orderBy('created_at', 'desc'), limit(12)));
+  return s.docs.map((d) => d.data());
+}
+
+// ---------- יצירה ----------
+export async function createCampaign(f) {
+  const slug = rid(7);
+  await setDoc(campRef(slug), {
+    title: f.title, dedication_type: f.dedication_type, names: f.names, description: f.description,
+    goal_books: f.goal_books, end_date: f.end_date, scheme: f.scheme,
+    next_unit: 0, done_units: 0, people: 0, ambassadors_count: 0, dmap: {}, hs: {},
+    created_at: serverTimestamp(),
+  });
+  return slug;
+}
+
+const newHolder = (kind, name, message, ranges, size) => ({
+  kind, name, message, ranges, size, u: {}, done: 0, people: 0, created_at: serverTimestamp(),
+});
+
+// שגריר לוקח n יחידות. כשלוקחים ספרים שלמים — מתחילים בתחילת ספר,
+// והיחידות שדולגו עוברות למאגר הכללי כדי שלא ייווצרו חורים.
+export async function createAmbassador(slug, { name, message, n, wholeBooks }) {
+  const id = rid(5);
+  await withRetry(() => runTransaction(db, async (t) => {
+    const cref = campRef(slug);
+    const cs = await t.get(cref);
+    if (!cs.exists()) throw new UserError('הגיוס לא נמצא');
+    const c = cs.data();
+    const U = perBook(c.scheme);
+    if (n < 1 || n > U * MAX_AMB_BOOKS) throw new UserError('כמות לא תקינה');
+    let start = c.next_unit;
+    const gap = wholeBooks && start % U ? U - (start % U) : 0;
+    const campUpdate = {};
+    if (gap) {
+      const open = await t.get(holderRef(slug, OPEN));
+      const range = { s: start, n: gap };
+      if (open.exists()) {
+        t.update(holderRef(slug, OPEN), { ranges: [...open.data().ranges, range], size: increment(gap) });
+        campUpdate[`hs.${OPEN}.size`] = increment(gap);
+      } else {
+        t.set(holderRef(slug, OPEN), newHolder('open', 'המאגר הכללי', '', [range], gap));
+        campUpdate[`hs.${OPEN}`] = { name: 'המאגר הכללי', kind: 'open', size: gap, done: 0, people: 0 };
+      }
+      start += gap;
+    }
+    t.set(holderRef(slug, id), newHolder('amb', name, message, [{ s: start, n }], n));
+    t.update(cref, {
+      ...campUpdate,
+      next_unit: start + n,
+      ambassadors_count: increment(1),
+      [`hs.${id}`]: { name, kind: 'amb', size: n, done: 0, people: 0 },
+    });
+  }));
+  return id;
+}
+
+// קורא לוקח count יחידות מתוך מחזיק (שגריר או המאגר הכללי)
+export async function take(slug, h, { name, count }) {
+  const token = rid(12);
+  let got = 0;
+  await withRetry(() => runTransaction(db, async (t) => {
+    const cref = campRef(slug);
+    const href = holderRef(slug, h);
+    const [cs, hs] = [await t.get(cref), await t.get(href)];
+    if (!cs.exists()) throw new UserError('הגיוס לא נמצא');
+    const c = cs.data();
+    if (!hs.exists() && h !== OPEN) throw new UserError('השגריר לא נמצא');
+    const holder = hs.exists() ? hs.data() : null;
+    const now = Date.now();
+
+    const picked = [];
+    if (holder) {
+      for (const u of holderUnits(holder)) {
+        const st = unitState(holder, u, now);
+        if (st.s === 'free' || st.s === 'expired') picked.push(u);
+        if (picked.length === count) break;
+      }
+    }
+    let grow = null;
+    if (picked.length < count) {
+      if (h !== OPEN) {
+        if (!picked.length) throw new UserError('כל החלק של השגריר כבר חולק. אפשר לקחת מהגיוס הכללי.');
+      } else {
+        const need = count - picked.length;
+        grow = { s: c.next_unit, n: need };
+        for (let i = 0; i < need; i++) picked.push(c.next_unit + i);
+      }
+    }
+    got = picked.length;
+
+    const entries = Object.fromEntries(picked.map((u) => [`u.${u}`, { s: 't', c: token, at: serverTimestamp() }]));
+    if (holder) {
+      t.update(href, {
+        ...entries, people: increment(1),
+        ...(grow ? { ranges: [...holder.ranges, grow], size: increment(grow.n) } : {}),
+      });
+    } else {
+      const fresh = newHolder('open', 'המאגר הכללי', '', [grow], grow.n);
+      fresh.people = 1;
+      fresh.u = Object.fromEntries(picked.map((u) => [u, { s: 't', c: token, at: serverTimestamp() }]));
+      t.set(href, fresh);
+    }
+    t.set(doc(campRef(slug), 'commitments', token), { name, holder: h, units: picked, created_at: serverTimestamp() });
+    t.set(doc(collection(cref, 'joins')), {
+      name, n: picked.length, holder_name: h === OPEN ? null : holder.name, created_at: serverTimestamp(),
+    });
+    t.update(cref, {
+      people: increment(1),
+      ...(grow ? { next_unit: grow.s + grow.n } : {}),
+      ...(holder
+        ? { [`hs.${h}.people`]: increment(1), ...(grow ? { [`hs.${h}.size`]: increment(grow.n) } : {}) }
+        : { [`hs.${h}`]: { name: 'המאגר הכללי', kind: 'open', size: grow.n, done: 0, people: 1 } }),
+    });
+  }));
+  return { token: `${slug}.${token}`, got };
+}
+
+function splitToken(full) {
+  const i = String(full).indexOf('.');
+  return i > 0 ? [full.slice(0, i), full.slice(i + 1)] : [null, null];
+}
+
+// העמוד האישי: היחידות שלי ומצב כל אחת
+export async function getCommitment(full) {
+  const [slug, token] = splitToken(full);
+  if (!slug) return null;
+  const ms_ = await getDoc(doc(campRef(slug), 'commitments', token));
+  if (!ms_.exists()) return null;
+  const cm = ms_.data();
+  const [c, holder] = await Promise.all([getCampaign(slug), getHolder(slug, cm.holder)]);
+  if (!c || !holder) return null;
+  const now = Date.now();
+  const units = cm.units.map((u) => {
+    const st = unitState(holder, u, now);
+    let s;
+    if (st.c !== token) s = st.s === 'done' || st.s === 'taken' ? 'released' : 'reclaim';
+    else s = st.s === 'done' ? 'done' : st.s === 'expired' ? 'reclaim' : 'mine';
+    return { u, s };
+  });
+  return { token: full, name: cm.name, c, holder, units };
+}
+
+// סימון יחידה (או את כל היחידות שלי) כנאמרה. מחזיר מה הושלם, בשביל החגיגות.
+export async function markDone(full, only) {
+  const [slug, token] = splitToken(full);
+  let res = null;
+  await withRetry(() => runTransaction(db, async (t) => {
+    const cref = campRef(slug);
+    const mref = doc(cref, 'commitments', token);
+    const ms_ = await t.get(mref);
+    if (!ms_.exists()) throw new UserError('לא נמצא');
+    const cm = ms_.data();
+    const href = holderRef(slug, cm.holder);
+    const [cs, hs] = [await t.get(cref), await t.get(href)];
+    const c = cs.data(); const holder = hs.data();
+    const U = perBook(c.scheme);
+    const now = Date.now();
+
+    const mark = [];
+    let mineLeft = 0;
+    for (const u of cm.units) {
+      const st = unitState(holder, u, now);
+      const mine = st.c === token;
+      const markable = (mine && st.s !== 'done') || (!mine && (st.s === 'expired' || st.s === 'free'));
+      if (markable && (only === undefined || only === u)) mark.push(u);
+      else if (markable) mineLeft++;
+    }
+    if (!mark.length) { res = { n: 0 }; return; }
+
+    const dm = {};
+    for (const u of mark) {
+      const b = Math.floor(u / U);
+      const key = `b${b}`;
+      const cur = dm[key] ?? (c.dmap?.[key] || '0'.repeat(U));
+      const k = u % U;
+      dm[key] = cur.slice(0, k) + '1' + cur.slice(k + 1);
+    }
+    const booksCompleted = Object.entries(dm)
+      .filter(([k, v]) => !v.includes('0') && (c.dmap?.[k] || '0').includes('0'))
+      .map(([k]) => Number(k.slice(1)) + 1);
+
+    t.update(href, {
+      ...Object.fromEntries(mark.map((u) => [`u.${u}`, { s: 'd', c: token, at: serverTimestamp() }])),
+      done: increment(mark.length),
+    });
+    t.update(cref, {
+      done_units: increment(mark.length),
+      [`hs.${cm.holder}.done`]: increment(mark.length),
+      ...Object.fromEntries(Object.entries(dm).map(([k, v]) => [`dmap.${k}`, v])),
+    });
+
+    const goal = c.goal_books * U;
+    res = {
+      n: mark.length,
+      readerComplete: mineLeft === 0,
+      holderComplete: holder.kind === 'amb' && holder.done + mark.length >= holder.size,
+      holderName: holder.name,
+      booksCompleted,
+      goalReached: c.done_units < goal && c.done_units + mark.length >= goal,
+    };
+  }));
+  return res;
+}
