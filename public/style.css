@@ -490,3 +490,9 @@ button.cell{font:inherit;font-family:"Frank Ruhl Libre",serif;padding:0;border:0
 .src-fc{display:block!important}
 .src-fc .ic{display:inline-block;vertical-align:-3px;margin:0 0 0 4px}
 .qr-slot{min-height:200px}
+.atools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 14px}
+.asearch{flex:1 1 220px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);font:inherit;background:#fff}
+.atools .tabs{flex-wrap:wrap}
+#alist{display:flex;flex-direction:column;gap:10px}
+.arow[hidden]{display:none}
+.atools .tabs{flex:1 1 100%;flex-wrap:wrap;overflow:visible;min-width:0}

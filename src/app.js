@@ -345,10 +345,23 @@ document.addEventListener('change', async (e) => {
   }
 });
 
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('[data-asearch]')) return;
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#alist .arow').forEach((r) => { r.hidden = q && !r.dataset.q.includes(q); });
+});
+
 // ---------- לחיצות ----------
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-print]')) { window.print(); return; }
   if (e.target.closest('[data-done], [data-swap], [data-kdel], [data-photo-del], [data-hide], [data-del], [data-signin], [data-signout]')) bust();
+  const so = e.target.closest('[data-asort]');
+  if (so) {
+    so.parentElement.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === so));
+    const box = document.getElementById('alist'); const k = so.dataset.asort;
+    [...box.children].sort((x, y) => Number(y.dataset[k]) - Number(x.dataset[k])).forEach((n) => box.append(n));
+    return;
+  }
   const fl = e.target.closest('[data-filter], [data-srcf]');
   if (fl) {
     const ul = document.querySelector('.rlist');

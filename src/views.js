@@ -365,15 +365,44 @@ export function myPage(list, u) {
 
 export function adminPage(list) {
   const shown = list.filter((c) => !c.hidden).length;
-  const rows = list.map((c) => campRow(c, `
-      <a class="btn line sm" href="#/edit/${esc(c.slug)}">עריכה</a>
+  let people = 0; let done = 0; let books = 0; let ambs = 0; let reached = 0;
+  for (const c of list) {
+    const U = perBook(c.scheme);
+    people += c.people || 0; done += c.done_units || 0; ambs += c.ambassadors_count || 0;
+    books += Object.values(c.dmap || {}).filter((v) => v.length === U && !v.includes('0')).length;
+    if (c.done_units >= c.goal_books * U) reached++;
+  }
+  const rows = list.map((c) => {
+    const U = perBook(c.scheme); const p = c.goal_books ? c.done_units / (c.goal_books * U) : 0;
+    return `<div class="arow" data-q="${esc(`${c.title} ${c.names} ${c.dedication_type}`.toLowerCase())}" data-t="${c.created_at?.toMillis ? c.created_at.toMillis() : 0}" data-p="${c.people || 0}" data-g="${p.toFixed(4)}">${campRow(c, `
+      <a class="btn gold sm" href="#/manage/${esc(c.slug)}">${I.people} ניהול ומעקב</a>
+      <a class="btn line sm" href="#/edit/${esc(c.slug)}">${I.edit} עריכה</a>
+      <a class="btn line sm" href="#/share/${esc(c.slug)}">${I.share} שיתוף</a>
       <button class="btn line sm" data-hide="${esc(c.slug)}" data-v="${c.hidden ? '0' : '1'}">${c.hidden ? 'הצגה בדף הבית' : 'הסתרה מדף הבית'}</button>
-      <button class="btn danger sm" data-del="${esc(c.slug)}" data-title="${esc(c.title)}">מחיקה</button>`)).join('');
+      <button class="btn danger sm" data-del="${esc(c.slug)}" data-title="${esc(c.title)}">מחיקה</button>`)}</div>`;
+  }).join('');
   return `
-  <section class="sky slim"><div class="wrap"><p class="eyebrow">${I.star} מנהל האתר</p><h1>ניהול האתר</h1>
-    <p class="lead">${list.length} גיוסים · ${shown} מוצגים בדף הבית</p></div></section>
+  <section class="sky slim"><div class="wrap"><p class="eyebrow">${I.star} מנהל האתר</p><h1>ניהול כל הגיוסים</h1>
+    <p class="lead">גישה מלאה לכל גיוס: מעקב, עריכה, שיתוף, הסתרה ומחיקה.</p></div></section>
   <section class="band lift"><div class="panel">
-    ${rows ? `<div class="mlist">${rows}</div>` : '<p class="center">אין גיוסים.</p>'}
+    <div class="kpis">
+      <div class="kpi">${I.flag}<b>${list.length}</b><span>גיוסים · ${shown} מוצגים</span></div>
+      <div class="kpi">${I.people}<b>${people}</b><span>קוראים בכל הגיוסים</span></div>
+      <div class="kpi gold">${I.book}<b>${done}</b><span>פרקים וחלקים נאמרו</span></div>
+      <div class="kpi gold">${I.star}<b>${books}</b><span>ספרים שלמים נסגרו</span></div>
+      <div class="kpi">${I.heart}<b>${ambs}</b><span>שגרירים</span></div>
+      <div class="kpi">${I.flag}<b>${reached}</b><span>גיוסים שהגיעו ליעד</span></div>
+    </div>
+    <div class="atools">
+      <input type="search" class="asearch" placeholder="חיפוש לפי שם או כותרת" aria-label="חיפוש גיוס" data-asearch>
+      <div class="chips tabs">
+        <button class="tab on" data-asort="t">החדשים</button>
+        <button class="tab" data-asort="p">הכי הרבה קוראים</button>
+        <button class="tab" data-asort="g">הכי קרובים ליעד</button>
+      </div>
+    </div>
+    ${rows ? `<div class="mlist" id="alist">${rows}</div>` : '<p class="center">אין גיוסים.</p>'}
+    <p class="muted small">מוצגים עד 300 הגיוסים האחרונים.</p>
   </div></section>`;
 }
 
