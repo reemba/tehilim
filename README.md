@@ -1,11 +1,11 @@
 # שותפים בתהילים
 
-אתר גיוס תהילים משותף. האתר סטטי ומתארח ב־GitHub Pages, והנתונים נשמרים ב־Firestore.
+אתר גיוס תהילים משותף. האתר סטטי ומתארח ב־Netlify, והנתונים נשמרים ב־Firestore.
 
 ## פרסום
 
-כל דחיפה לענף `main` בונה ומפרסמת את האתר אוטומטית (`.github/workflows/pages.yml`).
-בהגדרות המאגר: Settings → Pages → Source: GitHub Actions.
+Netlify מחובר למאגר ובונה ומפרסם את האתר בכל דחיפה לענף `main`.
+הגדרות הבנייה נמצאות ב־`netlify.toml`.
 
 כללי האבטחה (`firestore.rules`) מתעדכנים ידנית במסוף של Firebase, בלשונית Rules של Firestore.
 
