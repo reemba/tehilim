@@ -115,6 +115,21 @@ function stickyWatch() {
   stickyObs.observe(tk);
 }
 
+// השם של המצטרף: שם אמיתי, או "אנונימי" כשביקשו עילום שם. נזכר לפעם הבאה.
+function joinName(f) {
+  const anon = !!f.anon; const name = anon ? 'אנונימי' : clean(f.name, 80);
+  if (!name) throw new data.UserError('נא למלא שם, או לסמן "בעילום שם".');
+  data.saveMyPrefs(name, anon);
+  return name;
+}
+// ממלאים את השם שנשמר במכשיר בשדות של "השם שלי"
+function fillMe() {
+  const p = data.myPrefs();
+  for (const el of app.querySelectorAll('input[data-me]')) {
+    if (el.type === 'checkbox') { if (p.a) el.checked = true; } else if (!el.value && p.n) el.value = p.n;
+  }
+}
+
 async function render() {
   const id = ++renderId;
   const path = location.hash.replace(/^#/, '') || '/';
@@ -130,6 +145,7 @@ async function render() {
       };
       return v.home(await memo('home', 3 * MIN, data.listCampaigns));
     }
+    if (path === '/reads') { document.title = 'מה קראתי · שותפים בתהילים'; return v.readsPage(data.readLog()); }
     if (path === '/new') {
       await data.needAuth();
       if (!data.currentUser()) return v.signInPage('פתיחת גיוס תהילים', 'כדי לפתוח גיוס צריך להתחבר עם חשבון גוגל. כך תוכלו לחזור לגיוס, לערוך אותו ולהגדיל את היעד מכל מכשיר.');
@@ -166,7 +182,7 @@ async function render() {
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       data.trackVisit(s);
-      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo });
+      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo, my: data.readLog()[s] });
     }
     if ((m = path.match(/^\/share\/([\w-]+)$/))) {
       const [c, photo] = await Promise.all([data.getCampaign(m[1]), memo(`p:${m[1]}`, 5 * MIN, () => data.getPhoto(m[1]))]);
@@ -192,7 +208,7 @@ async function render() {
       document.title = `${h.name} · ${c.title}`;
       const supporters = await data.campaignReaders(m[1], [h], h.id, { names: false });
       data.trackVisit(m[1], h.kind === 'amb' ? h.id : null);
-      const args = { c, h, base: BASE, flash: msg, supporters, mine: data.isMyAmb(m[1], m[2]) };
+      const args = { c, h, base: BASE, flash: msg, supporters, mine: data.isMyAmb(m[1], m[2]), my: data.readLog()[m[1]] };
       // שמות שחסרים ברשומות ישנות נטענים אחרי שהעמוד כבר מוצג
       if (supporters.some((x) => x.noName)) {
         after = async () => {
@@ -221,6 +237,8 @@ async function render() {
     const html = await page();
     if (id === renderId) {
       show(html);
+      fillMe();
+      drawTop(data.currentUser());
       shownUid = data.currentUser()?.uid || null;
       const cm = path.match(/^\/c\/([\w-]+)(?:\/b\/\d+)?$/);
       if (cm) { watch(cm[1]); animateProgress(); } else { unwatch?.(); unwatch = null; }
@@ -302,18 +320,16 @@ async function submit(action, f) {
     return go(`/c/${m[1]}/a/${m[2]}`, `יישר כוח! הוספת ${amountLabel(c.scheme, n)} לחלק שלך. ממשיכים לשתף.`);
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+):(\d+)$/))) {
-    const name = clean(f.name, 80);
-    if (!name) throw new data.UserError('נא למלא שם.');
+    const name = joinName(f);
     const { token } = await data.take(m[1], m[2], { name, count: 1, want: Number(m[3]) });
     data.rememberToken(token); data.trackJoin(m[1], m[2]);
     return go(`/r/${token}/${m[3]}`);
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);
-    const name = clean(f.name, 80);
     const U = perBook(c.scheme);
     const count = f.count === 'other' ? intIn(f.count_other, 1, U) : intIn(f.count, 1, U);
-    if (!name) throw new data.UserError('נא למלא שם.');
+    const name = joinName(f);
     if (!count) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U}.`);
     const { token } = await data.take(m[1], m[2], { name, count });
     data.rememberToken(token); data.trackJoin(m[1], m[2]);
@@ -650,7 +666,7 @@ function confetti(count = 160) {
 }
 
 const top = document.getElementById('top');
-const drawTop = (u) => { top.innerHTML = v.topBar(u, data.isAdmin(u)); };
+const drawTop = (u) => { const h = v.topBar(u, data.isAdmin(u), data.hasLog()); if (top.innerHTML !== h) top.innerHTML = h; };
 drawTop(null);
 // כשמצב ההתחברות מתברר או משתנה, מציירים מחדש רק אם העמוד צויר למשתמש אחר
 data.onUser((u) => {

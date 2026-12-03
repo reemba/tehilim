@@ -421,7 +421,9 @@ export async function getCommitment(full) {
     else s = st.s === 'done' ? 'done' : st.s === 'expired' ? 'reclaim' : 'mine';
     return { u, s, exp: s === 'mine' ? ms(holder.u[u].at) + HOLD_MS : 0 };
   });
-  return { token: full, name: cm.name, c, holder, units };
+  const out = { token: full, name: cm.name, c, holder, units };
+  logUnits(out);
+  return out;
 }
 
 // סימון יחידה (או את כל היחידות שלי) כנאמרה. מחזיר מה הושלם, בשביל החגיגות.
@@ -502,12 +504,13 @@ export async function setPhoto(slug, img) {
 }
 
 // ---------- הקישורים האישיים של המכשיר הזה (בשביל תזכורת בדף הבית) ----------
+// כאן נשמרים רק קישורים שעוד יש בהם חלקים פתוחים. מה שכבר נקרא נשמר ביומן שלמטה.
 const MINE_KEY = 'tehillim-mine';
 export function rememberToken(full) {
   try {
     const list = JSON.parse(localStorage.getItem(MINE_KEY) || '[]').filter((t) => t !== full);
     list.unshift(full);
-    localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, 8)));
+    localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, 12)));
   } catch { /* אין אחסון */ }
 }
 export function forgetToken(full) {
@@ -526,6 +529,38 @@ export async function pendingMine() {
     if (!open.length) forgetToken(cm.token);
     return { cm, open, exp: Math.min(...open.map((x) => x.exp || Infinity)) };
   }).filter((x) => x.open.length);
+}
+
+// ---------- יומן "מה קראתי" (נשמר רק במכשיר, בלי קריאות למאגר) ----------
+// { [slug]: { t: כותרת, d: הקדשה, s: שיטה, at, u: { [יחידה]: [קישור, נאמר 0/1, מתי] } } }
+const LOG_KEY = 'tehillim-log';
+export function readLog() {
+  try { return JSON.parse(localStorage.getItem(LOG_KEY) || '{}') || {}; } catch { return {}; }
+}
+export const hasLog = () => Object.values(readLog()).some((e) => Object.keys(e.u || {}).length);
+function logUnits(cm) {
+  try {
+    const log = readLog(); const { c } = cm; const now = Date.now();
+    const e = log[c.slug] ||= { u: {} };
+    Object.assign(e, { t: c.title, d: `${c.dedication_type} ${c.names}`, s: c.scheme, at: now });
+    for (const x of cm.units) {
+      const prev = e.u[x.u];
+      if (x.s === 'released') { if (prev && prev[0] === cm.token && !prev[1]) delete e.u[x.u]; continue; }
+      if (prev?.[1] && prev[0] !== cm.token) continue;
+      const d = x.s === 'done' ? 1 : 0;
+      e.u[x.u] = [cm.token, d, d && !prev?.[1] ? now : prev?.[2] || now];
+    }
+    // שומרים עד 40 גיוסים אחרונים
+    const keep = Object.entries(log).sort(([, a], [, b]) => (b.at || 0) - (a.at || 0)).slice(0, 40);
+    localStorage.setItem(LOG_KEY, JSON.stringify(Object.fromEntries(keep)));
+  } catch { /* אין אחסון */ }
+}
+
+// ---------- השם שלי (כדי לא להקליד שוב) ----------
+const ME_KEY = 'tehillim-me';
+export function myPrefs() { try { return JSON.parse(localStorage.getItem(ME_KEY) || '{}') || {}; } catch { return {}; } }
+export function saveMyPrefs(name, anon) {
+  try { localStorage.setItem(ME_KEY, JSON.stringify({ n: anon ? (myPrefs().n || '') : name, a: anon ? 1 : 0 })); } catch { /* אין אחסון */ }
 }
 
 // ---------- ניהול: מי הצטרף, דרך מי, ומה המצב של כל אחד ----------

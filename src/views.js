@@ -262,10 +262,10 @@ export function newCampaign(err = '', v = {}) {
 }
 
 const BRAND = '<a href="#/" class="brand"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 28V5c7 0 15 5 16.5 13 .7 4-1.3 8-4.5 10z" stroke-width="2.2"/><path d="M13 9.5V28M17 12v16M21 16v12" stroke-width="1.6"/></svg>שותפים בתהילים</a>';
-export function topBar(u, admin) {
-  const links = u
+export function topBar(u, admin, reads) {
+  const links = (reads ? '<a href="#/reads" class="top-link">מה קראתי</a>' : '') + (u
     ? `${admin ? '<a href="#/admin" class="top-link">ניהול האתר</a>' : ''}<a href="#/my" class="top-link">הגיוסים שלי</a>`
-    : '<a href="#/my" class="top-link">כניסה</a>';
+    : '<a href="#/my" class="top-link">כניסה</a>');
   return `${BRAND}<nav class="top-nav">${links}<a href="#/new" class="top-new">פתיחת גיוס</a></nav>`;
 }
 
@@ -420,20 +420,26 @@ export function unitStatusFn(c, holders) {
   };
 }
 
-function cellHtml(c, u, label, status, only) {
+function cellHtml(c, u, label, status, only, my) {
   const info = unitInfo(c.scheme, u);
   const t = esc(`${info.name} · ${info.range}`);
+  const me = my?.u?.[u];
+  if (me && (me[1] || status.st !== 'done')) {
+    return me[1]
+      ? `<span class="cell done me" title="${t} · אני קראתי">${label}</span>`
+      : `<a class="cell taken me" href="#/r/${esc(me[0])}/${u}" title="${t} · אצלי, לחצו לקריאה">${label}</a>`;
+  }
   if (status.st === 'free' && (!only || status.h === only)) {
     return `<button class="cell free" data-pick="${u}" data-h="${esc(status.h)}" title="${t}" aria-label="${t}: פנוי, לחצו לבחירה">${label}</button>`;
   }
   return `<span class="cell ${status.st === 'free' ? '' : status.st}" title="${t}">${label}</span>`;
 }
 
-function bookGrid(c, book, statusOf) {
+function bookGrid(c, book, statusOf, my) {
   const U = perBook(c.scheme);
   const cells = Array.from({ length: U }, (_, k) => {
     const u = (book - 1) * U + k;
-    return cellHtml(c, u, cellLabel(c.scheme, k), statusOf(u));
+    return cellHtml(c, u, cellLabel(c.scheme, k), statusOf(u), undefined, my);
   }).join('');
   return `<div class="grid" style="--cols:${gridCols(U)}" data-u="${U}">${cells}</div>`;
 }
@@ -444,7 +450,7 @@ export function pickSheet(c) {
       <div class="sheet-head"><b id="pick-t">בחירת פרק</b><button class="x" data-sheet-close aria-label="סגירה">✕</button></div>
       <p class="pick-what"></p>
       <form class="form" data-action="">
-        <label>השם שלי<input name="name" required maxlength="80" placeholder="יוצג ברשימת המצטרפים"></label>
+        ${nameField()}
         <input type="hidden" name="count" value="1">
         <button class="btn gold big">${I.book} זה הפרק שלי</button>
       </form>
@@ -453,8 +459,48 @@ export function pickSheet(c) {
 
 const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div><p class="pick-hint">לחצו על פרק פנוי כדי לבחור אותו</p>`;
 
+// ---------------- מה קראתי (מהיומן שבמכשיר) ----------------
+const ANON = 'אנונימי';
+export const isAnon = (n) => !n || n === ANON;
+const myUnits = (my) => Object.entries(my?.u || {}).map(([u, [t, d, at]]) => ({ u: Number(u), t, d, at }));
+const myLegend = (my) => (myUnits(my).length ? '<div class="legend"><span><i class="me"></i>הפרקים שלי</span></div>' : '');
+function myChips(scheme_, us) {
+  return us.sort((a, b) => a.u - b.u).map((x) => {
+    const nm = esc(unitInfo(scheme_, x.u).name);
+    return x.d ? `<span class="mc ok">✓ ${nm}</span>` : `<a class="mc" href="#/r/${esc(x.t)}/${x.u}">${nm} · לקריאה</a>`;
+  }).join('');
+}
+export function myBox(c, my) {
+  const us = myUnits(my);
+  if (!us.length) return '';
+  const done = us.filter((x) => x.d).length; const open = us.filter((x) => !x.d);
+  const s = scheme(c.scheme);
+  return `<div class="mybox">
+    <b>${done ? `כבר קראת כאן ${done === 1 ? `${s.one} אחד` : `${done} ${s.many}`}. תזכו למצוות!` : 'החלק שלך מחכה לך'}</b>
+    <div class="mcs">${myChips(c.scheme, us)}</div>
+    ${open.length ? `<a class="btn sm gold" href="#/r/${esc(open[0].t)}/${open[0].u}">${I.book} להמשיך לקרוא</a>` : ''}
+  </div>`;
+}
+export function readsPage(log) {
+  const rows = Object.entries(log).filter(([, e]) => Object.keys(e.u || {}).length)
+    .sort(([, a], [, b]) => (b.at || 0) - (a.at || 0)).map(([slug, e]) => {
+      const us = myUnits(e); const done = us.filter((x) => x.d).length;
+      const s = scheme(e.s || 'chapters');
+      return `<li class="rd"><div class="rd-h"><span class="grow"><a href="#/c/${esc(slug)}"><b>${esc(e.t || slug)}</b></a><small>${esc(e.d || '')}</small></span>
+        <span class="rd-n"><b>${done}</b> ${esc(done === 1 ? s.one : s.many)} נאמרו</span></div>
+        <div class="mcs">${myChips(e.s || 'chapters', us)}</div></li>`;
+    }).join('');
+  const total = Object.values(log).reduce((n, e) => n + myUnits(e).filter((x) => x.d).length, 0);
+  return `<section class="sky slim"><div class="wrap"><h1>מה קראתי</h1>
+    ${total ? `<p class="lead">${total === 1 ? 'קראת חלק אחד' : `קראת ${total} חלקים`}. יישר כוח!</p>` : ''}</div></section>
+  <section class="band lift"><div class="panel narrow">
+    ${rows ? `<ul class="rds">${rows}</ul>` : '<p class="center muted">עדיין לא קראת כאן פרקים. כשתיקחו פרק בגיוס, הוא יופיע כאן.</p>'}
+    <p class="muted small">הרשימה נשמרת רק בטלפון או במחשב הזה, בלי חשבון ובלי מייל.</p>
+  </div></section>`;
+}
+
 // ---------------- דף גיוס ----------------
-export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable, photo }) {
+export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable, photo, my }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
   const books = Math.min(c.goal_books, Math.max(1, Math.ceil(c.next_unit / U) + (c.next_unit % U === 0 ? 1 : 0)));
@@ -491,6 +537,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
         <h1>${esc(c.title)}</h1>
         ${c.description ? `<p class="lead">${esc(c.description).replace(/\n/g, '<br>')}</p>` : ''}
         ${progressBlock(c, recent)}
+        ${myBox(c, my)}
         <div class="nums">
           <div class="stat">${I.people}<b>${c.people}</b><span>קוראים</span></div>
           <div class="stat">${I.star}<b>${c.ambassadors_count}</b><span>שגרירים</span></div>
@@ -508,8 +555,8 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
           <span>ספר מס׳ ${cur}${books > 1 ? ` מתוך ${books}` : ''}</span>
           ${cur < books ? `<a class="nav" href="#/c/${esc(c.slug)}/b/${cur + 1}" aria-label="הספר הבא">‹</a>` : '<span class="nav"></span>'}
         </div>
-        ${bookGrid(c, cur, statusOf)}
-        ${legend}
+        ${bookGrid(c, cur, statusOf, my)}
+        ${myLegend(my)}${legend}
       </div>
     </div>
   </section>
@@ -563,8 +610,8 @@ export function kabbalaBox(slug, seed, name = '') {
       <p class="muted small center">מוסיפים זכות: מקבלים על עצמנו דבר טוב אחד קטן. אפשר לבחור הצעה או לכתוב משהו משלכם.</p>
       <textarea name="text" rows="2" maxlength="200" required class="k-text">${esc(kabbalaFor(seed))}</textarea>
       <div class="row center"><button type="button" class="btn line sm" data-knext>הצעה אחרת</button><button type="button" class="btn line sm" data-kown>לכתוב משהו משלי</button></div>
-      <label>השם שלי<input name="name" maxlength="80" value="${esc(name)}" placeholder="השם שיופיע ליד הקבלה"></label>
-      <label class="check"><input type="checkbox" name="anon"> להישאר אנונימי</label>
+      <label class="nm">השם שלי<input name="name" data-me maxlength="80" value="${esc(isAnon(name) ? '' : name)}" placeholder="השם שיופיע ליד הקבלה"></label>
+      <label class="check"><input type="checkbox" name="anon" data-me> להישאר אנונימי</label>
       <button class="btn gold">אני מקבל/ת על עצמי</button>
     </form>`;
 }
@@ -586,12 +633,14 @@ export function kabbalaWall(c, kabs, canDel) {
   </section>`;
 }
 
+const nameField = () => `<label class="nm">השם שלי<input name="name" data-me maxlength="80" autocomplete="name" placeholder="יוצג ברשימת המצטרפים"></label>
+    <label class="check"><input type="checkbox" name="anon" data-me> בעילום שם (השם לא יוצג)</label>`;
 function takeForm(action, s, max) {
   const counts = s.readerCounts.filter((n) => n <= max);
   const chips = counts.map((n, i) =>
     `<label class="chip"><input type="radio" name="count" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n === 1 ? `${s.one} אחד` : `${n} ${s.many}`}</span></label>`).join('');
   return `<form class="form" data-action="${esc(action)}">
-    <label>השם שלי<input name="name" required maxlength="80" placeholder="יוצג ברשימת המצטרפים"></label>
+    ${nameField()}
     <fieldset><legend>כמה?</legend><div class="chips">${chips}
       ${max > 1 ? `<label class="chip"><input type="radio" name="count" value="other" ${counts.length ? '' : 'checked'}><span>מספר אחר</span></label>` : ''}</div>
       ${max > 1 ? `<label class="other-n">כמה ${esc(s.many)}? (עד ${max})<input name="count_other" type="number" inputmode="numeric" min="1" max="${max}" placeholder="למשל 7"></label>` : ''}
@@ -601,7 +650,7 @@ function takeForm(action, s, max) {
 }
 
 // ---------------- דף שגריר ----------------
-export function holderPage({ c, h, base, flash, supporters = [], mine }) {
+export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const now = Date.now();
   const units = [...holderUnits(h)];
@@ -623,7 +672,7 @@ export function holderPage({ c, h, base, flash, supporters = [], mine }) {
       <div class="grid small" style="--cols:${Math.min(gridCols(U), us.length)}">${us.map((u) => {
         const k = u % U;
         const status = st[u] === 'done' ? { st: 'done' } : st[u] === 'taken' ? { st: 'taken' } : { st: 'free', h: h.id };
-        return cellHtml(c, u, c.scheme === 'chapters' ? hebNum(k + 1).replace(/["']/g, '') : cellLabel(c.scheme, k), status);
+        return cellHtml(c, u, c.scheme === 'chapters' ? hebNum(k + 1).replace(/["']/g, '') : cellLabel(c.scheme, k), status, undefined, my);
       }).join('')}</div>
     </div>`).join('');
 
@@ -760,7 +809,7 @@ export function minePage({ token, name, c, holder, units }, base) {
   return `${dedBar(c)}
   <section class="sky slim"><div class="wrap">
     <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a>${holder.kind === 'amb' ? ` · דרך ${esc(holder.name)}` : ''}</p>
-    <h1>${esc(name)}, תודה שהצטרפת</h1></div></section>
+    <h1>${isAnon(name) ? 'תודה שהצטרפת' : `${esc(name)}, תודה שהצטרפת`}</h1></div></section>
   <section class="band lift"><div class="panel narrow">
     <div class="me-prog">
       <div class="me-top"><b>${doneN} מתוך ${units.length}</b><span>${left ? (doneN ? 'כל הכבוד, ממשיכים!' : 'בהצלחה! החלק הראשון מחכה לך') : 'סיימת הכול. תזכו למצוות! 🙏'}</span></div>
@@ -1058,7 +1107,7 @@ export function remindHtml(pending = []) {
   const p = pending[0];
   return p ? `<a class="remind" href="#/${p.open.length === 1 ? `r/${esc(p.cm.token)}/${p.open[0].u}` : `t/${esc(p.cm.token)}`}">
     <span class="remind-i">${I.book}</span>
-    <span class="grow"><b>${esc(p.cm.name)}, ${p.open.length === 1 ? 'מחכה לך חלק' : `מחכים לך ${p.open.length} חלקים`}</b>
+    <span class="grow"><b>${isAnon(p.cm.name) ? '' : `${esc(p.cm.name)}, `}${p.open.length === 1 ? 'מחכה לך חלק' : `מחכים לך ${p.open.length} חלקים`}</b>
     <small>${esc(p.cm.c.title)}${Number.isFinite(p.exp) ? ` · ${esc(timeLeft(p.exp))} לסמן` : ''}</small></span>
     <span class="btn sm gold">להמשיך</span></a>` : '';
 }
