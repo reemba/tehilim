@@ -261,7 +261,7 @@ function bookGrid(c, book, stateOf) {
 const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div>`;
 
 // ---------------- דף גיוס ----------------
-export function campaignPage({ c, recent, base, flash, book, editable }) {
+export function campaignPage({ c, recent, kabs = [], base, flash, book, editable }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
   const books = Math.max(1, Math.ceil(c.next_unit / U));
@@ -357,6 +357,36 @@ export function campaignPage({ c, recent, base, flash, book, editable }) {
         <h2 class="sec" style="margin-top:28px">${I.share} שיתוף הגיוס</h2>
         ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
       </div>
+    </div>
+  </section>
+  ${kabbalaWall(c, kabs, editable)}`;
+}
+
+// ---------------- קבלות טובות ----------------
+export function kabbalaBox(slug, seed, name = '') {
+  return `<form class="kabbala form" data-action="kab:${esc(slug)}" data-kseed="${seed}">
+      <h3>${I.heart} קבלה טובה</h3>
+      <p class="muted small center">מוסיפים זכות: מקבלים על עצמנו דבר טוב אחד קטן. אפשר לבחור הצעה או לכתוב משהו משלכם.</p>
+      <textarea name="text" rows="2" maxlength="200" required class="k-text">${esc(kabbalaFor(seed))}</textarea>
+      <div class="row center"><button type="button" class="btn line sm" data-knext>הצעה אחרת</button><button type="button" class="btn line sm" data-kown>לכתוב משהו משלי</button></div>
+      <label>השם שלי<input name="name" maxlength="80" value="${esc(name)}" placeholder="השם שיופיע ליד הקבלה"></label>
+      <label class="check"><input type="checkbox" name="anon"> להישאר אנונימי</label>
+      <button class="btn gold">אני מקבל/ת על עצמי</button>
+    </form>`;
+}
+
+function kabbalaWall(c, kabs, canDel) {
+  const rows = kabs.map((k) => `<li><span class="kq">״${esc(k.text)}״</span>
+      <small>${k.name ? esc(k.name) : 'אנונימי'}</small>
+      ${canDel ? `<button class="linkbtn del" data-kdel="${esc(k.id)}" aria-label="מחיקה">מחיקה</button>` : ''}</li>`).join('');
+  return `<section class="band tint" id="kabbalot">
+    <div class="wrap two">
+      <div>
+        <h2 class="sec">${I.heart} קבלות טובות</h2>
+        <p class="muted">משתתפי הגיוס מקבלים על עצמם דבר טוב קטן, כזכות ${esc(c.dedication_type)} ${esc(c.names)}.</p>
+        ${rows ? `<ul class="kwall">${rows}</ul>` : '<p class="muted">עדיין אין קבלות. היו הראשונים.</p>'}
+      </div>
+      <div class="card">${kabbalaBox(c.slug, Date.now() % 997)}</div>
     </div>
   </section>`;
 }
@@ -486,13 +516,7 @@ export function readPage({ cm, u, text, fs }) {
     : me && me.s === 'released' ? '<p class="muted center">החלק הזה עבר לקורא אחר. אפשר לקרוא, אבל לא לסמן.</p>'
       : `<button class="btn big" data-done="${u}">סיימתי ✓</button>
          <p><button class="linkbtn" data-swap="${u}">להחליף לחלק אחר</button></p>`;
-  const kab = me && me.s === 'done' ? `
-    <div class="kabbala" data-kseed="${u}">
-      <h3>${I.heart} קבלה טובה</h3>
-      <p class="muted small">רוצים להוסיף זכות? אפשר לקבל על עצמכם דבר טוב אחד קטן:</p>
-      <p class="k-text">${esc(kabbalaFor(u))}</p>
-      <div class="row center"><button class="btn gold sm" data-kaccept>אני מקבל/ת על עצמי</button><button class="btn line sm" data-knext>הצעה אחרת</button></div>
-    </div>` : '';
+  const kab = me && me.s !== 'released' ? kabbalaBox(c.slug, u, cm.name) : '';
   const sheet = `<div class="sheet" id="sheet" hidden data-parts='${esc(JSON.stringify(info.parts.map((p) => ({ ch: p.ch, from: p.from || 0, to: p.to || 0 }))))}'>
     <div class="sheet-box" role="dialog" aria-modal="true" aria-label="פרשנים">
       <div class="sheet-head"><b>פרשנים</b><button class="x" data-sheet-close aria-label="סגירה">✕</button></div>

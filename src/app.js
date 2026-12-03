@@ -66,11 +66,11 @@ async function render() {
       return v.editPage(c);
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
-      const [c, recent] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1])]);
+      const [c, recent, kabs] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1]), data.listKabbalot(m[1]).catch(() => [])]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       await data.authReady;
-      return v.campaignPage({ c, recent, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c) });
+      return v.campaignPage({ c, recent, kabs, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c) });
     }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
@@ -131,6 +131,18 @@ async function submit(action, f) {
     if (!val.title || !val.names || !val.goal_books) throw new data.UserError(MISSING);
     await data.updateCampaign(m[1], val);
     return go(`/c/${m[1]}`, 'השינויים נשמרו.');
+  }
+  if ((m = action.match(/^kab:([\w-]+)$/))) {
+    const text = clean(f.text, 200);
+    if (text.length < 2) throw new data.UserError('נא לכתוב את הקבלה.');
+    const name = f.anon ? null : (clean(f.name, 80) || null);
+    await data.addKabbala(m[1], { text, name });
+    const form = document.querySelector(`form[data-action="${action}"]`);
+    if (form) form.outerHTML = `<div class="kabbala"><h3>✓ יישר כוח!</h3><p class="center">קיבלת על עצמך: <b>${v.esc(text)}</b><br>שתזכו לקיים בשמחה.</p>
+      ${location.hash.startsWith('#/c/') ? '' : `<p class="center"><a class="btn line sm" href="#/c/${m[1]}#kabbalot">לכל הקבלות בגיוס</a></p>`}</div>`;
+    confetti(110);
+    if (location.hash.startsWith('#/c/')) setTimeout(render, 1600);
+    return;
   }
   if ((m = action.match(/^amb:([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);
@@ -204,18 +216,20 @@ document.addEventListener('click', async (e) => {
     loadComm();
     return;
   }
-  const kb = e.target.closest('[data-knext],[data-kaccept]');
+  const kb = e.target.closest('[data-knext],[data-kown]');
   if (kb) {
     const box = kb.closest('.kabbala');
-    if (kb.dataset.knext !== undefined) {
-      box.dataset.shift = String(Number(box.dataset.shift || 0) + 1);
-      box.querySelector('.k-text').textContent = kabbalaFor(Number(box.dataset.kseed), Number(box.dataset.shift));
-    } else {
-      const t = box.querySelector('.k-text').textContent;
-      try { localStorage.setItem('tehillim-kabbala', JSON.stringify({ t, at: Date.now() })); } catch { /* אין אחסון */ }
-      box.querySelector('.row').outerHTML = '<p class="ok center">✓ יישר כוח! שתזכו לקיים בשמחה.</p>';
-      confetti(90);
-    }
+    const ta = box.querySelector('textarea');
+    if (kb.dataset.kown !== undefined) { ta.value = ''; ta.placeholder = 'כתבו כאן את הקבלה שלכם'; ta.focus(); return; }
+    box.dataset.shift = String(Number(box.dataset.shift || 0) + 1);
+    ta.value = kabbalaFor(Number(box.dataset.kseed), Number(box.dataset.shift));
+    return;
+  }
+  const kd = e.target.closest('[data-kdel]');
+  if (kd) {
+    const m = location.hash.match(/^#\/c\/([\w-]+)/);
+    if (!m || !confirm('למחוק את הקבלה הזו?')) return;
+    try { await data.deleteKabbala(m[1], kd.dataset.kdel); kd.closest('li').remove(); } catch (err) { alert(err.message); }
     return;
   }
   const si = e.target.closest('[data-signin]');

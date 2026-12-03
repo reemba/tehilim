@@ -129,6 +129,18 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
+      // קבלות טובות: כל אחד יכול להוסיף (גם בלי שם). מי שפתח את הגיוס ומנהל האתר יכולים למחוק
+      match /kabbalot/{k} {
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasOnly(['text', 'name', 'created_at'])
+          && str(request.resource.data.text, 200)
+          && optStr(request.resource.data.name, 80)
+          && request.resource.data.created_at == request.time;
+        allow update: if false;
+        allow delete: if isAdmin() || (request.auth != null
+          && get(/databases/$(database)/documents/campaigns/$(c)).data.get('owner', '') == request.auth.uid);
+      }
+
       // רשימה ציבורית של מי שהצטרף (בלי המזהה הפרטי)
       match /joins/{j} {
         allow read: if true;

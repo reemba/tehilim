@@ -8,7 +8,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
-  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc, deleteField,
+  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc, deleteField, deleteDoc,
 } from 'firebase/firestore';
 import {
   getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
@@ -146,6 +146,18 @@ export async function myCampaigns() {
     .sort((a, b) => ms(b.created_at) - ms(a.created_at));
 }
 
+// ---------- קבלות טובות ----------
+export async function addKabbala(slug, { text, name }) {
+  await setDoc(doc(collection(campRef(slug), 'kabbalot')), { text, name, created_at: serverTimestamp() });
+}
+export async function listKabbalot(slug) {
+  const s = await getDocs(query(collection(campRef(slug), 'kabbalot'), orderBy('created_at', 'desc'), limit(40)));
+  return s.docs.map((d) => ({ ...d.data(), id: d.id }));
+}
+export async function deleteKabbala(slug, id) {
+  await deleteDoc(doc(campRef(slug), 'kabbalot', id)).catch((e) => denied(e, 'אין הרשאה למחוק.'));
+}
+
 // ---------- מנהל האתר ----------
 export async function allCampaigns() {
   const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(300)));
@@ -160,7 +172,7 @@ export async function setHidden(slug, hidden) {
 export async function deleteCampaign(slug) {
   try {
     const refs = [];
-    for (const sub of ['holders', 'commitments', 'joins']) {
+    for (const sub of ['holders', 'commitments', 'joins', 'kabbalot']) {
       const s = await getDocs(collection(campRef(slug), sub));
       s.docs.forEach((d) => refs.push(d.ref));
     }
