@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "esbuild src/app.js --bundle --minify --format=esm --outfile=public/app.js",
+    "build": "rm -rf public/chunks && esbuild src/app.js --bundle --minify --format=esm --splitting --outdir=public --entry-names=[name] --chunk-names=chunks/[name]-[hash] --alias:re2js=./src/stub-re2js.js --legal-comments=none",
     "deploy": "npm run build && firebase deploy",
     "emulators": "npm run build && firebase emulators:start --project demo-tehillim"
   },

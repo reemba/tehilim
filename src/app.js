@@ -2,7 +2,8 @@ import * as v from './views.js';
 import * as data from './data.js';
 import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo } from './units.js';
 import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
-import { drawShareImage, canvasBlob, shrinkPhoto } from './share.js';
+const shareMod = () => import('./share.js');
+const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500));
 
 const app = document.getElementById('app');
 const BASE = `${location.origin}${location.pathname}#`;
@@ -11,6 +12,7 @@ const intIn = (x, a, b) => { const n = Number.parseInt(x, 10); return Number.isI
 
 let flash = '';
 let renderId = 0;
+let shownUid = null;
 const show = (html) => { app.innerHTML = html; };
 function go(path, msg = '') {
   flash = msg;
@@ -21,7 +23,8 @@ function go(path, msg = '') {
 
 // ---------- טקסט התהילים (נטען פעם אחת) ----------
 let textP = null;
-const getText = () => (textP ||= fetch('tehillim.json').then((r) => { if (!r.ok) throw new Error('הטקסט לא נטען'); return r.json(); }));
+const getText = () => (textP ||= fetch('tehillim.json').then((r) => { if (!r.ok) throw new Error('הטקסט לא נטען'); return r.json(); })
+  .catch((e) => { textP = null; throw e; }));
 
 // ---------- גודל גופן בקריאה ----------
 const FS_KEY = 'tehillim-fs';
@@ -98,6 +101,9 @@ async function paintShare() {
   const pct = goal ? Math.min(100, (c.done_units / goal) * 100) : 0;
   const ms = v.nextMilestone(c); const cd = v.countdown(c);
   const line2 = c.done_units >= U ? `נאמרו ${Math.floor(c.done_units / U)} ספרים מתוך ${c.goal_books}` : ms ? ms.text : `יעד: ${c.goal_books} ספרי תהילים`;
+  const { drawShareImage, qrSvg } = await shareMod();
+  const slot = document.getElementById('qr-slot');
+  if (slot) slot.innerHTML = qrSvg(`${BASE}/c/${c.slug}`);
   await drawShareImage(cv, { c, photo, link: `${BASE}/c/${c.slug}`, pct, line2, cd: cd && !cd.ended ? `⏳ ${cd.text}` : '' });
 }
 const shareText = (c) => `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:\n${BASE}/c/${c.slug}`;
@@ -114,13 +120,18 @@ async function render() {
   const path = location.hash.replace(/^#/, '') || '/';
   const msg = flash; flash = '';
   let m;
+  let after = null;
   const page = async () => {
     if (path === '/') {
-      const [list, pending] = await Promise.all([memo('home', 3 * MIN, data.listCampaigns), memo('pending', 2 * MIN, () => data.pendingMine().catch(() => []))]);
-      return v.home(list, pending);
+      // התזכורת "מחכים לך חלקים" נטענת אחרי שהעמוד כבר מוצג
+      after = async () => {
+        const pending = await memo('pending', 2 * MIN, () => data.pendingMine().catch(() => []));
+        if (id === renderId && pending.length && !document.querySelector('.remind')) app.insertAdjacentHTML('afterbegin', v.remindHtml(pending));
+      };
+      return v.home(await memo('home', 3 * MIN, data.listCampaigns));
     }
     if (path === '/new') {
-      await data.authReady;
+      await data.needAuth();
       if (!data.currentUser()) return v.signInPage('פתיחת גיוס תהילים', 'כדי לפתוח גיוס צריך להתחבר עם חשבון גוגל. כך תוכלו לחזור לגיוס, לערוך אותו ולהגדיל את היעד מכל מכשיר.');
       return v.newCampaign();
     }
@@ -129,20 +140,19 @@ async function render() {
       return c ? v.created(c, BASE) : v.notFound();
     }
     if (path === '/my') {
-      await data.authReady;
+      await data.needAuth();
       const u = data.currentUser();
       if (!u) return v.signInPage('הגיוסים שלי', 'התחברו עם חשבון הגוגל שבו פתחתם את הגיוסים, כדי לראות ולנהל אותם.');
       return v.myPage(await data.myCampaigns(), u);
     }
     if (path === '/admin') {
-      await data.authReady;
+      await data.needAuth();
       if (!data.currentUser()) return v.signInPage('ניהול האתר', 'הכניסה לניהול האתר היא עם חשבון הגוגל של מנהל האתר.');
       if (!data.isAdmin()) return v.errorPage('החשבון הזה אינו מנהל האתר.');
       return v.adminPage(await data.allCampaigns());
     }
     if ((m = path.match(/^\/edit\/([\w-]+)$/))) {
-      await data.authReady;
-      const c = await data.getCampaign(m[1]);
+      const [c] = await Promise.all([data.getCampaign(m[1]), data.needAuth()]);
       if (!c) return v.notFound();
       if (!data.currentUser()) return v.signInPage('עריכת הגיוס', 'כדי לערוך צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
       if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לערוך אותו. ודאו שהתחברתם עם אותו חשבון גוגל.');
@@ -155,7 +165,6 @@ async function render() {
         memo(`k:${s}`, 2 * MIN, () => data.listKabbalot(s).catch(() => [])), memo(`h:${s}`, MIN, () => data.listHolders(s)), memo(`p:${s}`, 5 * MIN, () => data.getPhoto(s))]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
-      await data.authReady;
       data.trackVisit(s);
       return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo });
     }
@@ -167,8 +176,7 @@ async function render() {
       return v.sharePage(c, BASE);
     }
     if ((m = path.match(/^\/manage\/([\w-]+)$/))) {
-      await data.authReady;
-      const c = await data.getCampaign(m[1]);
+      const [c] = await Promise.all([data.getCampaign(m[1]), data.needAuth()]);
       if (!c) return v.notFound();
       if (!data.currentUser()) return v.signInPage('ניהול ומעקב', 'כדי לראות מי הצטרף צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
       if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לראות את דף הניהול. ודאו שהתחברתם עם אותו חשבון גוגל.');
@@ -182,9 +190,17 @@ async function render() {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
       if (!c || !h) return v.notFound();
       document.title = `${h.name} · ${c.title}`;
-      const supporters = await data.campaignReaders(m[1], [h], h.id);
+      const supporters = await data.campaignReaders(m[1], [h], h.id, { names: false });
       data.trackVisit(m[1], h.kind === 'amb' ? h.id : null);
-      return v.holderPage({ c, h, base: BASE, flash: msg, supporters, mine: data.isMyAmb(m[1], m[2]) });
+      const args = { c, h, base: BASE, flash: msg, supporters, mine: data.isMyAmb(m[1], m[2]) };
+      // שמות שחסרים ברשומות ישנות נטענים אחרי שהעמוד כבר מוצג
+      if (supporters.some((x) => x.noName)) {
+        after = async () => {
+          const full = await data.campaignReaders(m[1], [h], h.id);
+          if (id === renderId) { const y = scrollY; show(v.holderPage({ ...args, flash: '', supporters: full })); scrollTo(0, y); }
+        };
+      }
+      return v.holderPage(args);
     }
     if ((m = path.match(/^\/t\/([\w.-]+)$/))) {
       const cm = await data.getCommitment(m[1]);
@@ -205,9 +221,12 @@ async function render() {
     const html = await page();
     if (id === renderId) {
       show(html);
+      shownUid = data.currentUser()?.uid || null;
       const cm = path.match(/^\/c\/([\w-]+)(?:\/b\/\d+)?$/);
       if (cm) { watch(cm[1]); animateProgress(); } else { unwatch?.(); unwatch = null; }
       if (path.startsWith('/share/')) paintShare();
+      if (after) after().catch(() => {});
+      if (path.startsWith('/t/')) idle(() => getText().catch(() => {}));
       stickyWatch();
     }
   } catch (e) {
@@ -315,7 +334,7 @@ document.addEventListener('change', async (e) => {
   if (!inp || !inp.files?.[0]) return;
   photoStatus('מעלה…');
   try {
-    const img = await shrinkPhoto(inp.files[0]);
+    const img = await (await shareMod()).shrinkPhoto(inp.files[0]);
     bust();
     await data.setPhoto(inp.dataset.photo, img);
     photoStatus('✓ התמונה נשמרה');
@@ -376,7 +395,7 @@ document.addEventListener('click', async (e) => {
   const sh = e.target.closest('[data-shimg-send], [data-shimg-dl]');
   if (sh && shareCtx) {
     const cv = document.getElementById('shcv');
-    const blob = await canvasBlob(cv);
+    const blob = await (await shareMod()).canvasBlob(cv);
     const file = new File([blob], `tehilim-${shareCtx.c.slug}.png`, { type: 'image/png' });
     if (sh.dataset.shimgSend !== undefined && navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], text: shareText(shareCtx.c) }); } catch { /* בוטל */ }
@@ -609,11 +628,10 @@ function confetti(count = 160) {
 const top = document.getElementById('top');
 const drawTop = (u) => { top.innerHTML = v.topBar(u, data.isAdmin(u)); };
 drawTop(null);
-let firstAuth = true;
+// כשמצב ההתחברות מתברר או משתנה, מציירים מחדש רק אם העמוד צויר למשתמש אחר
 data.onUser((u) => {
   drawTop(u);
-  if (firstAuth) { firstAuth = false; return; }
-  render();
+  if ((u?.uid || null) !== shownUid) render();
 });
 
 window.addEventListener('hashchange', () => { closeModal(); closeSheet(); render(); });

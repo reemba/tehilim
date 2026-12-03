@@ -10,10 +10,6 @@ import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
   query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc, deleteField, deleteDoc, onSnapshot,
 } from 'firebase/firestore';
-import {
-  getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
-  onAuthStateChanged, signInWithCredential,
-} from 'firebase/auth';
 import { firebaseConfig } from './config.js';
 import { perBook, MAX_AMB_BOOKS } from './units.js';
 
@@ -26,28 +22,40 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
 // ---------- התחברות (רק למי שפותח ומנהל גיוסים) ----------
 // מנהל האתר. אותה כתובת מופיעה גם בכללי האבטחה, ושם נעשית הבדיקה האמיתית.
 export const ADMIN_EMAILS = ['tehilimlekolam@gmail.com'];
-const auth = getAuth(app);
-auth.languageCode = 'he';
 const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-if (LOCAL) {
-  connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true });
-  // לבדיקות בלבד: התחברות מדומה במחשב המקומי
-  window.__testSignIn = (email) => signInWithCredential(auth,
-    GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name: email.split('@')[0] })));
-}
+const SIGNED_KEY = 'tehillim-signed';
 let user = null;
-let resolveReady;
-export const authReady = new Promise((r) => { resolveReady = r; });
+let authMod = null;
+let authP = null;
 const listeners = new Set();
-onAuthStateChanged(auth, (u) => { user = u; resolveReady(); listeners.forEach((f) => f(u)); });
+function loadAuth() {
+  return (authP ||= import('./auth.js').then(async (m) => {
+    await m.init(app, LOCAL, (u) => {
+      user = u;
+      try { if (u) localStorage.setItem(SIGNED_KEY, '1'); else localStorage.removeItem(SIGNED_KEY); } catch { /* אין אחסון */ }
+      listeners.forEach((f) => f(u));
+    });
+    authMod = m;
+    return m;
+  }));
+}
+// מכשיר שלא התחבר אף פעם לא טוען את ההתחברות בכלל, עד שצריך אותה
+let signedBefore = false;
+try { signedBefore = !!localStorage.getItem(SIGNED_KEY); } catch { /* אין אחסון */ }
+if (signedBefore || (LOCAL && !location.search.includes('lazy'))) loadAuth();
+// מחכה למצב ההתחברות רק אם המכשיר כבר התחבר בעבר
+export const authReady = signedBefore ? loadAuth().then(() => {}, () => {}) : Promise.resolve();
+// עמודים שדורשים התחברות: טוענים ומחכים
+export const needAuth = () => loadAuth().then(() => {}, () => {});
 export const onUser = (f) => listeners.add(f);
 export const currentUser = () => user;
 export const isAdmin = (u = user) => !!u && u.emailVerified && ADMIN_EMAILS.includes(u.email);
 export const canEdit = (c, u = user) => !!u && (c.owner === u.uid || isAdmin(u));
 
 export async function signIn() {
+  const m = authMod || await loadAuth();
   try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    await m.popup();
   } catch (e) {
     if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
     if (e.code === 'auth/popup-blocked') throw new UserError('הדפדפן חסם את חלון ההתחברות. אפשרו חלונות קופצים ונסו שוב.');
@@ -56,7 +64,7 @@ export async function signIn() {
     throw new UserError(`ההתחברות לא הצליחה (${e.code || e.message}). אם פתחתם מתוך וואטסאפ, נסו לפתוח את האתר בדפדפן רגיל.`);
   }
 }
-export const signOut = () => fbSignOut(auth);
+export const signOut = async () => { const m = authMod || await loadAuth(); return m.out(); };
 
 export const HOLD_MS = 24 * 60 * 60 * 1000; // יחידה שלא סומנה חוזרת למאגר אחרי 24 שעות
 export const OPEN = 'open';
@@ -147,7 +155,7 @@ export async function updateCampaign(slug, fields) {
 }
 
 export async function myCampaigns() {
-  await authReady;
+  await needAuth();
   if (!user) return [];
   const s = await getDocs(query(collection(db, 'campaigns'), where('owner', '==', user.uid)));
   return s.docs.map((d) => ({ ...d.data(), slug: d.id }))
@@ -482,7 +490,7 @@ export async function pendingMine() {
 
 // ---------- ניהול: מי הצטרף, דרך מי, ומה המצב של כל אחד ----------
 // הכול נבנה מהמחזיקים (ובהם מצב כל יחידה). שמות שחסרים ברשומות ישנות נקראים מהעמוד האישי.
-export async function campaignReaders(slug, holders, only) {
+export async function campaignReaders(slug, holders, only, { names = true } = {}) {
   const now = Date.now();
   const byTok = new Map();
   for (const h of holders) {
@@ -496,7 +504,7 @@ export async function campaignReaders(slug, holders, only) {
       r.units.push({ u: Number(k), st, at, t0: e.t0 ? ms(e.t0) : (e.s === 'd' ? null : at) });
     }
   }
-  const missing = [...byTok.values()].filter((r) => !r.name).slice(0, 300);
+  const missing = names ? [...byTok.values()].filter((r) => !r.name).slice(0, 300) : [];
   await Promise.all(missing.map(async (r) => {
     try { const d = await getDoc(doc(campRef(slug), 'commitments', r.token)); if (d.exists()) { r.name = d.data().name; r.joined = ms(d.data().created_at); } } catch { /* לא נורא */ }
   }));
@@ -509,6 +517,7 @@ export async function campaignReaders(slug, holders, only) {
     r.lastDone = Math.max(0, ...r.units.filter((x) => x.st === 'done').map((x) => x.at));
     r.exp = Math.min(...r.units.filter((x) => x.st === 'reading').map((x) => x.at + HOLD_MS), Infinity);
     r.state = r.done === r.units.length ? 'done' : r.late ? 'late' : 'reading';
+    r.noName = !r.name;
     r.name ||= 'ללא שם';
     return r;
   });

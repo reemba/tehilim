@@ -2,7 +2,6 @@
 import { scheme, perBook, unitInfo, amountLabel, fmtBooks, hebNum, MAX_AMB_BOOKS } from './units.js';
 import { unitState, holderUnits, OPEN } from './data.js';
 import { COMMENTATORS, kabbalaFor } from './extras.js';
-import { qrSvg } from './share.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,12 +193,7 @@ export function home(campaigns, pending = []) {
       <div class="meta"><span>${c.done_units < U ? `<b>${c.done_units}</b> ${esc(scheme(c.scheme).many)} נאמרו · יעד ${c.goal_books} ספרים` : `<b>${fmtBooks(c.done_units, U)}</b> מתוך ${c.goal_books} ספרים`}</span><span>${I.people}${c.people} משתתפים</span>${(() => { const cd = countdown(c); return cd && !cd.ended ? `<span class="${cd.urgent ? 'hot' : ''}">${I.clock}${esc(cd.short)}</span>` : ''; })()}</div>
     </a>`;
   }).join('');
-  const p = pending[0];
-  const remind = p ? `<a class="remind" href="#/${p.open.length === 1 ? `r/${esc(p.cm.token)}/${p.open[0].u}` : `t/${esc(p.cm.token)}`}">
-    <span class="remind-i">${I.book}</span>
-    <span class="grow"><b>${esc(p.cm.name)}, ${p.open.length === 1 ? 'מחכה לך חלק' : `מחכים לך ${p.open.length} חלקים`}</b>
-    <small>${esc(p.cm.c.title)}${Number.isFinite(p.exp) ? ` · ${esc(timeLeft(p.exp))} לסמן` : ''}</small></span>
-    <span class="btn sm gold">להמשיך</span></a>` : '';
+  const remind = remindHtml(pending);
   return `${remind}
   <section class="sky home-hero">
     <div class="wrap hero">
@@ -853,7 +847,7 @@ export function sharePage(c, base) {
       <div class="po-names">${esc(c.names)}</div>
       ${c.dedication_type === 'לרפואת' ? '<div class="po-sub">בתוך שאר חולי ישראל</div>' : c.dedication_type === 'לעילוי נשמת' ? '<div class="po-sub">ת.נ.צ.ב.ה</div>' : ''}
       <div class="po-title">${esc(c.title)}</div>
-      ${qrSvg(link)}
+      <div id="qr-slot" class="qr-slot"></div>
       <div class="po-cta">סרקו, קחו פרק תהילים והצטרפו</div>
       <div class="po-link">${esc(link)}</div>
     </div>
@@ -1002,4 +996,13 @@ function funnel(st) {
     <div class="fn warn"><b>${u - j}</b><span>נכנסו ולא לקחו</span></div>
     <p class="fn-note">${pct(j, u)}% מהנכנסים לקחו חלק. נספרים טלפונים ומחשבים, לא אנשים: מי שנכנס משני מכשירים נספר פעמיים, ושמות של מי שלא לקח אינם ידועים.</p>
   </div>`;
+}
+
+export function remindHtml(pending = []) {
+  const p = pending[0];
+  return p ? `<a class="remind" href="#/${p.open.length === 1 ? `r/${esc(p.cm.token)}/${p.open[0].u}` : `t/${esc(p.cm.token)}`}">
+    <span class="remind-i">${I.book}</span>
+    <span class="grow"><b>${esc(p.cm.name)}, ${p.open.length === 1 ? 'מחכה לך חלק' : `מחכים לך ${p.open.length} חלקים`}</b>
+    <small>${esc(p.cm.c.title)}${Number.isFinite(p.exp) ? ` · ${esc(timeLeft(p.exp))} לסמן` : ''}</small></span>
+    <span class="btn sm gold">להמשיך</span></a>` : '';
 }
