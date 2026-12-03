@@ -239,6 +239,7 @@ function describeError(e) {
   if (e instanceof data.UserError) return e.message;
   const code = e?.code || '';
   if (code === 'permission-denied') return `אין הרשאה לקרוא מהמאגר. כנראה שכללי האבטחה עוד לא פורסמו ב-Firebase. (${code})`;
+  if (code === 'resource-exhausted') return 'האתר עמוס מאוד היום והגענו למכסה היומית של המאגר. הכול שמור, ושום פרק לא אבד. נסו שוב מחר בבוקר, אחרי 10:00.';
   if (code === 'unavailable') return `אין חיבור למאגר הנתונים. בדקו את החיבור לאינטרנט ונסו שוב. (${code})`;
   if (code === 'failed-precondition') return `המאגר עדיין לא מוכן. (${code}: ${e.message})`;
   return `לא הצלחנו לטעון את העמוד. (${code || e?.message || 'unknown'})`;
