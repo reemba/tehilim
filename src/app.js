@@ -28,6 +28,58 @@ let fs = 26;
 try { fs = Number(localStorage.getItem(FS_KEY)) || 26; } catch { /* אין אחסון */ }
 
 // ---------- ניתוב ----------
+// ---------- עדכונים חיים בדף הגיוס ----------
+let unwatch = null;
+let liveDone = null;
+function watch(slug) {
+  unwatch?.();
+  liveDone = null;
+  unwatch = data.watchCampaign(slug, (c) => {
+    if (liveDone !== null && c.done_units > liveDone) {
+      const n = c.done_units - liveDone;
+      const pr = document.querySelector('[data-prog]');
+      if (pr) { pr.outerHTML = v.progressBlock(c); animateProgress(); }
+      const dd = document.querySelector('.ded');
+      if (dd) dd.outerHTML = v.dedBar(c);
+      toast(n === 1 ? '✨ עוד פרק נאמר עכשיו!' : `✨ עוד ${n} פרקים נאמרו עכשיו!`);
+    }
+    liveDone = c.done_units;
+  });
+}
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.append(t);
+  requestAnimationFrame(() => t.classList.add('in'));
+  setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 400); }, 3200);
+}
+// ספירה עולה של האחוז והטבעת
+function animateProgress() {
+  const b = document.querySelector('[data-count]');
+  const ring = document.querySelector('[data-ring]');
+  if (!b) return;
+  const to = Number(b.dataset.count);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || to === 0) { ring?.classList.add('go'); return; }
+  const t0 = performance.now(); const dur = 1100;
+  requestAnimationFrame(() => ring?.classList.add('go'));
+  (function step(t) {
+    const k = Math.min(1, (t - t0) / dur); const e = 1 - (1 - k) ** 3;
+    const x = to * e;
+    b.textContent = `${x > 0 && x < 1 ? x.toFixed(1) : Math.floor(x)}%`;
+    if (k < 1) requestAnimationFrame(step); else b.textContent = `${to > 0 && to < 1 ? to.toFixed(1) : Math.floor(to)}%`;
+  })(t0);
+}
+
+// הכפתור הצף נעלם כשטופס הלקיחה כבר על המסך
+let stickyObs = null;
+function stickyWatch() {
+  stickyObs?.disconnect();
+  const st = document.querySelector('.sticky-cta'); const tk = document.getElementById('take');
+  if (!st || !tk || !('IntersectionObserver' in window)) return;
+  stickyObs = new IntersectionObserver(([e]) => st.classList.toggle('away', e.isIntersecting), { threshold: 0.15 });
+  stickyObs.observe(tk);
+}
+
 async function render() {
   const id = ++renderId;
   const path = location.hash.replace(/^#/, '') || '/';
@@ -93,7 +145,12 @@ async function render() {
   if (!app.firstElementChild || app.querySelector('.loading')) show(v.loading());
   try {
     const html = await page();
-    if (id === renderId) show(html);
+    if (id === renderId) {
+      show(html);
+      const cm = path.match(/^\/c\/([\w-]+)(?:\/b\/\d+)?$/);
+      if (cm) { watch(cm[1]); animateProgress(); } else { unwatch?.(); unwatch = null; }
+      stickyWatch();
+    }
   } catch (e) {
     console.error(e);
     if (id === renderId) show(v.errorPage(describeError(e)));
@@ -348,7 +405,12 @@ function celebrate(res, c) {
   else if (res.booksCompleted?.length) msg = ['נסגר ספר תהילים שלם!', `ספר מס׳ ${res.booksCompleted.join(', ')} הושלם ${ded}. תודה שהיית חלק.`];
   else if (res.holderComplete) msg = [`החלק של ${res.holderName} הושלם!`, `כל מה שלקח/ה ${res.holderName} נאמר ${ded}. יישר כוח!`];
   else if (res.readerComplete) msg = ['תזכו למצוות!', `סיימת את כל מה שלקחת. יהי רצון שתפילתך תתקבל ברחמים ${ded}.`];
-  if (msg) setTimeout(() => openModal(...msg), 900);
+  if (msg) {
+    const U = perBook(c.scheme); const r = Math.min(100, (c.done_units / (c.goal_books * U)) * 100);
+    const ms = v.nextMilestone(c);
+    msg[1] += `\n\nהגיוס עומד עכשיו על ${v.pctTxt(r)}%.${ms ? ` ${ms.text}!` : ''}`;
+    setTimeout(() => openModal(...msg), 900);
+  }
 }
 
 const cv = document.getElementById('cf');

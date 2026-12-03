@@ -8,7 +8,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
-  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc, deleteField, deleteDoc,
+  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc, deleteField, deleteDoc, onSnapshot,
 } from 'firebase/firestore';
 import {
   getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
@@ -99,6 +99,9 @@ export async function getCampaign(slug) {
   const s = await getDoc(campRef(slug));
   return s.exists() ? { ...s.data(), slug: s.id } : null;
 }
+
+// עדכונים חיים של הגיוס (כשמישהו מסיים פרק)
+export const watchCampaign = (slug, cb) => onSnapshot(campRef(slug), (d) => { if (d.exists()) cb({ ...d.data(), slug: d.id }); }, () => {});
 
 export async function listCampaigns() {
   const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(60)));

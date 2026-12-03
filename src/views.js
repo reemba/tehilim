@@ -11,17 +11,18 @@ export const DEDICATIONS = ['לרפואת', 'לעילוי נשמת', 'להצלח
 
 // פס עליון קבוע: ההקדשה, היעד וההתקדמות, ולחיצה עליו חוזרת לדף הגיוס
 export const dedBar = (c) => {
+  if (!c) return '';
   const U = perBook(c.scheme); const goal = c.goal_books * U;
   const raw = goal ? (c.done_units / goal) * 100 : 0;
   const p = Math.min(100, Math.round(raw));
-  const pTxt = raw > 0 && raw < 1 ? raw.toFixed(1) : String(p);
+  const pTxt = pctTxt(raw);
   const doneTxt = c.done_units === 0 ? `0 ${scheme(c.scheme).many}` : c.done_units < U ? amountLabel(c.scheme, c.done_units) : `${fmtBooks(c.done_units, U)} ספרים`;
   return `<a class="ded" href="#/c/${esc(c.slug)}" aria-label="לדף הגיוס">
   <span class="ded-t"><span class="orn" aria-hidden="true">✦</span>
   <span>${esc(c.dedication_type)} <b>${esc(c.names)}</b>${c.dedication_type === 'לרפואת' ? '<small>בתוך שאר חולי ישראל</small>' : ''}</span>
   <span class="orn" aria-hidden="true">✦</span></span>
   <span class="ded-p"><span class="ded-bar"><i style="width:${raw > 0 ? Math.max(1, p) : 0}%"></i></span>
-    <span class="ded-n"><b>${pTxt}%</b> · נאמרו ${doneTxt} מתוך ${c.goal_books} ספרים</span><span class="ded-go">לדף הגיוס ›</span></span>
+    <span class="ded-n"><b>${pTxt}%</b> · ${(() => { const m = nextMilestone(c); return m ? esc(m.text) : `נאמרו ${doneTxt} מתוך ${c.goal_books} ספרים`; })()}</span><span class="ded-go">לדף הגיוס ›</span></span>
 </a>`;
 };
 
@@ -61,6 +62,79 @@ function cellLabel(key, k) {
   if (key === 'week') return ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש״ק'][k];
   return hebNum(k + 1).replace(/["']/g, '');
 }
+
+// ---------------- מוטיבציה: טבעת, מדף ספרים, אבן דרך קרובה ----------------
+const rawPct = (c) => { const g = c.goal_books * perBook(c.scheme); return g ? Math.min(100, (c.done_units / g) * 100) : 0; };
+export const pctTxt = (r) => (r > 0 && r < 1 ? r.toFixed(1) : String(Math.floor(r)));
+
+export function encourage(c) {
+  const r = rawPct(c);
+  if (r >= 100) return 'היעד הושג! ברוך ה׳ 🙏';
+  if (c.done_units === 0) return c.next_unit ? 'הפרקים כבר אצל הקוראים. מי יסיים ראשון?' : 'בואו נפתח! היו הראשונים לקחת פרק';
+  if (r < 10) return 'יצאנו לדרך! כל פרק מקרב';
+  if (r < 25) return 'צוברים תאוצה 💪';
+  if (r < 50) return 'רבע מהדרך כבר מאחורינו!';
+  if (r < 75) return 'עברנו את החצי! ממשיכים בכוח';
+  if (r < 90) return 'כמעט שם! עוד מאמץ קטן';
+  return 'ממש לפני הסוף! מי סוגר?';
+}
+
+// הספר הכי קרוב לסגירה: "עוד 6 פרקים לסיום ספר מס׳ 2"
+export function nextMilestone(c) {
+  const s = scheme(c.scheme); const U = s.units.length;
+  if (rawPct(c) >= 100) return null;
+  let best = null;
+  for (let b = 0; b < c.goal_books; b++) {
+    const ones = ((c.dmap || {})[`b${b}`] || '').split('').filter((x) => x === '1').length;
+    if (ones >= U) continue;
+    if (!best || ones > best.ones) best = { b: b + 1, ones };
+    if (ones === 0 && best.ones === 0) break;
+  }
+  if (!best) return null;
+  const left = U - best.ones;
+  return { book: best.b, left, text: `עוד ${amountLabel(c.scheme, left).replace('ספר שלם', `${U} ${s.many}`)} לסיום ספר מס׳ ${best.b}` };
+}
+
+function ring(r) {
+  const C = 2 * Math.PI * 52;
+  return `<div class="ring" data-ring style="--off:${C * (1 - Math.max(r, r > 0 ? 1.5 : 0) / 100)};--c:${C}">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="rt"/><circle cx="60" cy="60" r="52" class="rf"/></svg>
+    <div class="rv"><b data-count="${r.toFixed(1)}">${pctTxt(r)}%</b><span>מהיעד</span></div>
+  </div>`;
+}
+
+function shelf(c) {
+  const U = perBook(c.scheme);
+  const n = c.goal_books;
+  if (n > 60) return '';
+  const spines = Array.from({ length: n }, (_, b) => {
+    const ones = ((c.dmap || {})[`b${b}`] || '').split('').filter((x) => x === '1').length;
+    const f = Math.round((ones / U) * 100);
+    return `<i class="spine${f >= 100 ? ' full' : ''}" style="--f:${f}%" title="ספר מס׳ ${b + 1}: ${f}%"></i>`;
+  }).join('');
+  return `<div class="shelf" aria-label="מדף הספרים">${spines}</div>`;
+}
+
+export function progressBlock(c, recent = []) {
+  const U = perBook(c.scheme);
+  const r = rawPct(c);
+  const ms = nextMilestone(c);
+  const fullBooks = Object.values(c.dmap || {}).filter((v) => v.length === U && !v.includes('0')).length;
+  const partial = c.done_units - fullBooks * U;
+  const today = recent.filter((j) => j.created_at?.toMillis && Date.now() - j.created_at.toMillis() < 86400000).length;
+  return `<div class="prog" data-prog>
+    ${ring(r)}
+    <div class="prog-t">
+      <p class="enc">${esc(encourage(c))}</p>
+      <p class="prog-n"><b>${fullBooks}</b> ${fullBooks === 1 ? 'ספר שלם נסגר' : 'ספרים שלמים נסגרו'} מתוך <b>${c.goal_books}</b>${partial > 0 ? ` · ועוד ${partial === 1 ? `${scheme(c.scheme).one} אחד` : `${partial} ${scheme(c.scheme).many}`} בספרים הפתוחים` : ''}</p>
+      ${ms ? `<p class="ms">${I.flag} ${esc(ms.text)}</p>` : ''}
+      ${today ? `<p class="live"><span class="dot"></span>${today === 1 ? 'מישהו הצטרף' : `${today} הצטרפו`} ב־24 השעות האחרונות</p>` : ''}
+    </div>
+    ${shelf(c)}
+  </div>`;
+}
+
+export const stickyCta = (label = 'לקחת פרק עכשיו') => `<div class="sticky-cta"><a class="btn gold" href="#take" data-scroll>${I.book} ${label}</a></div>`;
 
 // ---------------- דף הבית ----------------
 const BOOK_ART = `<svg class="art" viewBox="0 0 260 190" aria-hidden="true">
@@ -309,16 +383,15 @@ export function campaignPage({ c, recent, kabs = [], base, flash, book, editable
         ${editable && c.done_units >= goal ? `<a class="reached" href="#/edit/${esc(c.slug)}">${I.star} היעד הושג! להגדלת היעד</a>` : ''}
         <h1>${esc(c.title)}</h1>
         ${c.description ? `<p class="lead">${esc(c.description).replace(/\n/g, '<br>')}</p>` : ''}
-        <div class="goal"><div class="goal-top"><b>${pct(c.done_units, goal)}%</b><span>מהיעד: ${c.goal_books} ספרים · ${s.title}</span></div>
-          ${bar(c.done_units, c.next_unit, goal)}</div>
+        ${progressBlock(c, recent)}
         <div class="nums">
-          ${c.done_units < U ? `<div class="stat">${I.book}<b>${c.done_units}</b><span>${s.many} נאמרו</span></div>` : `<div class="stat">${I.book}<b>${fmtBooks(c.done_units, U)}</b><span>ספרים נאמרו</span></div>`}
           <div class="stat">${I.people}<b>${c.people}</b><span>קוראים</span></div>
           <div class="stat">${I.star}<b>${c.ambassadors_count}</b><span>שגרירים</span></div>
+          <div class="stat">${I.book}<b>${c.done_units}</b><span>${s.many} נאמרו</span></div>
           ${daysLeft(c)}
         </div>
         <div class="row cta">
-          <a class="btn gold" href="#take" data-scroll>לקחת חלק</a>
+          <a class="btn gold big" href="#take" data-scroll>${I.book} לקחת פרק</a>
           <a class="btn glass" href="#amb-form" data-scroll>להיות שגריר</a>
         </div>
       </div>
@@ -371,7 +444,8 @@ export function campaignPage({ c, recent, kabs = [], base, flash, book, editable
       </div>
     </div>
   </section>
-  ${kabbalaWall(c, kabs, editable)}`;
+  ${kabbalaWall(c, kabs, editable)}
+  ${stickyCta()}`;
 }
 
 // ---------------- קבלות טובות ----------------
@@ -455,7 +529,7 @@ export function holderPage({ c, h, base, flash }) {
           <div class="stat">${I.star}<b>${free}</b><span>עוד פנויים</span></div>
           <div class="stat">${I.people}<b>${h.people}</b><span>קוראים</span></div>
         </div>
-        ${free > 0 ? '<div class="row cta"><a class="btn gold" href="#take" data-scroll>לקחת חלק</a></div>' : ''}
+        ${free > 0 ? '<div class="row cta"><a class="btn gold big" href="#take" data-scroll>לקחת פרק</a></div>' : ''}
       </div>
       <div class="arch">
         <div class="crown"><span class="nav"></span><span>החלק של ${esc(h.name)}</span><span class="nav"></span></div>
