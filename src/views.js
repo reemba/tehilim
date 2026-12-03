@@ -9,9 +9,21 @@ const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
 
 export const DEDICATIONS = ['לרפואת', 'לעילוי נשמת', 'להצלחת', 'לזיווג הגון עבור', 'לזרע של קיימא עבור', 'לישועת', 'להודיה על', 'לזכות'];
 
-export const dedBar = (c) => `<div class="ded"><span class="orn" aria-hidden="true">✦</span>
+// פס עליון קבוע: ההקדשה, היעד וההתקדמות, ולחיצה עליו חוזרת לדף הגיוס
+export const dedBar = (c) => {
+  const U = perBook(c.scheme); const goal = c.goal_books * U;
+  const raw = goal ? (c.done_units / goal) * 100 : 0;
+  const p = Math.min(100, Math.round(raw));
+  const pTxt = raw > 0 && raw < 1 ? raw.toFixed(1) : String(p);
+  const doneTxt = c.done_units === 0 ? `0 ${scheme(c.scheme).many}` : c.done_units < U ? amountLabel(c.scheme, c.done_units) : `${fmtBooks(c.done_units, U)} ספרים`;
+  return `<a class="ded" href="#/c/${esc(c.slug)}" aria-label="לדף הגיוס">
+  <span class="ded-t"><span class="orn" aria-hidden="true">✦</span>
   <span>${esc(c.dedication_type)} <b>${esc(c.names)}</b>${c.dedication_type === 'לרפואת' ? '<small>בתוך שאר חולי ישראל</small>' : ''}</span>
-  <span class="orn" aria-hidden="true">✦</span></div>`;
+  <span class="orn" aria-hidden="true">✦</span></span>
+  <span class="ded-p"><span class="ded-bar"><i style="width:${raw > 0 ? Math.max(1, p) : 0}%"></i></span>
+    <span class="ded-n"><b>${pTxt}%</b> · נאמרו ${doneTxt} מתוך ${c.goal_books} ספרים</span><span class="ded-go">לדף הגיוס ›</span></span>
+</a>`;
+};
 
 const ic = (d, extra = '') => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`;
 const I = {
@@ -539,6 +551,7 @@ export function readPage({ cm, u, text, fs }) {
       <div class="row center" style="margin-top:14px">
         ${others.length ? `<a class="btn line sm" href="#/r/${esc(cm.token)}/${others[0].u}">לחלק הבא שלי</a>` : ''}
         <a class="btn line sm" href="#/t/${esc(cm.token)}">לכל החלקים שלי</a>
+        <a class="btn line sm" href="#/c/${esc(c.slug)}">לדף הגיוס</a>
       </div>
     </div>
     <p class="attrib">נוסח: Original work of the Open Scriptures Hebrew Bible available at

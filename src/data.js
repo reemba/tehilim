@@ -148,7 +148,8 @@ export async function myCampaigns() {
 
 // ---------- קבלות טובות ----------
 export async function addKabbala(slug, { text, name }) {
-  await setDoc(doc(collection(campRef(slug), 'kabbalot')), { text, name, created_at: serverTimestamp() });
+  await setDoc(doc(collection(campRef(slug), 'kabbalot')), { text, name, created_at: serverTimestamp() })
+    .catch((e) => denied(e, 'השמירה נחסמה במאגר: כנראה שכללי האבטחה החדשים (עם הקבלות הטובות) עוד לא פורסמו ב-Firebase.'));
 }
 export async function listKabbalot(slug) {
   const s = await getDocs(query(collection(campRef(slug), 'kabbalot'), orderBy('created_at', 'desc'), limit(40)));

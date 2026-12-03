@@ -13,7 +13,7 @@ LAYOUT: פס הקדשה זהוב קבוע למעלה, כותרת על רקע ש�
   --ok:#2c7a47;--err:#a3302a;
   --shadow:0 1px 2px #1c26380d,0 10px 30px -12px #1c263830}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:70px}
+html{scroll-padding-top:110px}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Assistant",Arial,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Frank Ruhl Libre",serif;line-height:1.15;text-wrap:balance;margin:0}
 a{color:var(--blue)}
@@ -29,10 +29,16 @@ button,input,select,textarea{font:inherit}
 .top-nav{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;justify-content:flex-end}
 .top-link{font-weight:700;font-size:15px;color:var(--blue-deep);text-decoration:none}
 .top-new{font-weight:700;text-decoration:none;color:var(--gold-deep);background:var(--gold-pale);border:1px solid var(--gold-soft);padding:6px 14px;border-radius:99px;font-size:15px}
-.ded{position:sticky;top:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:12px;
-  background:linear-gradient(180deg,#fff9e9,#f9ecc8);color:var(--blue-deep);text-align:center;padding:8px 16px;
+.ded{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;
+  background:linear-gradient(180deg,#fff9e9,#f9ecc8);color:var(--blue-deep);text-align:center;padding:7px 14px 8px;
   font-family:"Frank Ruhl Libre",serif;font-size:19px;border-bottom:1px solid #e9d39a;box-shadow:0 4px 14px -8px #9f741955}
+.ded-t{display:flex;justify-content:center;align-items:center;gap:12px}
 .ded b{font-weight:900}.ded small{display:block;font:13px "Assistant",sans-serif;color:var(--gold-deep)}
+.ded-p{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:2px 10px;width:100%;max-width:640px;font:13px "Assistant",sans-serif;color:var(--muted)}
+.ded-bar{flex:1 1 100%;height:7px;border-radius:99px;background:#ead9aa;overflow:hidden;position:relative}
+.ded-bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:99px;background:linear-gradient(90deg,#d8a93f,#f0cf7a);min-width:4px}
+.ded-n b{color:var(--gold-deep);font-weight:700}
+.ded-go{color:var(--blue);font-weight:700}
 .orn{color:var(--gold);font-size:13px}
 footer{text-align:center;color:var(--muted);font-size:14px;padding:28px 16px 40px}
 .loading{text-align:center;color:var(--muted);padding:80px 16px}
