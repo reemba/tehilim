@@ -919,14 +919,26 @@ export function managePage({ c, holders, readers, amb, base, stats = {} }) {
       const rs = readers.filter((r) => r.holder === h.id);
       const d = rs.reduce((a, r) => a + r.done, 0);
       const tk = rs.reduce((a, r) => a + r.units.length, 0);
-      const name = h.kind === 'open' ? 'ישירות מדף הגיוס' : h.name;
-      return `<div class="src">
-        <span class="grow"><b>${esc(name)}</b><small>${h.kind === 'open' ? '' : `פתחו את הקישור: ${stats[`au_${h.id}`] || 0} · `}${rs.length} קוראים · ${tk} ${esc(s.many)} נלקחו${h.kind === 'open' ? '' : ` מתוך ${h.size}`} · ${d} נאמרו</small>
-        ${bar(d, tk, h.kind === 'open' ? Math.max(tk, 1) : h.size)}</span>
-        ${h.kind === 'open' ? '' : `<a class="btn line sm" href="#/c/${esc(c.slug)}/a/${esc(h.id)}">לדף השגריר</a>`}
+      const lt = rs.reduce((a, r) => a + r.late, 0);
+      const open = h.kind === 'open';
+      const name = open ? 'ישירות מדף הגיוס' : h.name;
+      let fr = 0; let tkNow = 0; let dn = 0;
+      for (const u of holderUnits(h)) { const x = unitState(h, u, now).s; if (x === 'free' || x === 'expired') fr++; else if (x === 'taken') tkNow++; else dn++; }
+      const visits = stats[`au_${h.id}`] || 0; const joined = stats[`aj_${h.id}`] || 0;
+      const fc = open ? null : forecast(c, h, dn, tkNow, fr, rs);
+      return `<div class="src${open ? '' : ' amb'}">
+        <div class="src-top"><b>${esc(name)}</b>${open ? '' : `<span class="src-p">${pct(dn, h.size)}%</span>`}</div>
+        ${bar(d, tk, open ? Math.max(tk, 1) : h.size)}
+        <small>${rs.length} קוראים · ${tk} ${esc(s.many)} נלקחו${open ? '' : ` מתוך ${h.size}`} · ${d} נאמרו${lt ? ` · <span class="hot">${lt} באיחור</span>` : ''}${open ? '' : ` · ${fr} פנויים`}</small>
+        ${open ? '' : `<small>פתחו את הקישור: ${visits} · לקחו: ${joined}${visits ? ` (${pct(joined, visits)}%)` : ''}</small>`}
+        ${fc ? `<small class="src-fc">${I.clock} ${fc.html}</small>` : ''}
+        <div class="row src-act">
+          ${rs.length ? `<button class="btn line sm" data-srcf="${esc(h.id)}">הקוראים ${open ? 'הישירים' : `של ${esc(h.name)}`}</button>` : ''}
+          ${open ? '' : `<a class="linkbtn" href="#/c/${esc(c.slug)}/a/${esc(h.id)}">לדף השגריר ›</a>`}
+        </div>
       </div>`;
     }).join('');
-    return `<h2 class="h">${I.share} איך הגיעו</h2><div class="srcs">${rows || '<p class="muted">עדיין אין מצטרפים.</p>'}</div>`;
+    return `<h2 class="h">${I.share} איך הגיעו ומה המצב אצל כל שגריר</h2><div class="srcs">${rows || '<p class="muted">עדיין אין מצטרפים.</p>'}</div>`;
   })();
 
   const rrows = readers.map((r) => {
@@ -940,7 +952,7 @@ export function managePage({ c, holders, readers, amb, base, stats = {} }) {
     const status = r.state === 'done' ? `<span class="rs ok">✓ סיים/ה${r.lastDone ? ` · ${esc(ago(r.lastDone))}` : ''}</span>`
       : r.state === 'late' ? `<span class="rs late">${r.late} ${r.late === 1 ? 'חלק עבר' : 'חלקים עברו'} 24 שעות בלי סימון</span>`
         : `<span class="rs">${r.done}/${r.units.length} נאמרו · ${esc(timeLeft(r.exp))}</span>`;
-    return `<li data-st="${r.state}">
+    return `<li data-st="${r.state}" data-h="${esc(r.holder)}">
       <div class="rr-top"><b>${esc(r.name)}</b>${amb ? '' : `<span class="tag">${r.holderName ? `דרך ${esc(r.holderName)}` : 'ישירות'}</span>`}<small class="muted">${esc(ago(r.joined))}</small></div>
       <div class="rr-u">${chips}</div>${status}
     </li>`;
@@ -965,6 +977,7 @@ export function managePage({ c, holders, readers, amb, base, stats = {} }) {
     <div class="chips tabs fl" role="tablist">
       ${[['all', 'הכול'], ['reading', 'קוראים עכשיו'], ['done', 'סיימו'], ['late', 'באיחור']].map(([k, t], i) => `<button class="tab${i ? '' : ' on'}" data-filter="${k}">${t} <small>${cnt[k]}</small></button>`).join('')}
     </div>
+    <p class="srcf-on" hidden>מוצגים רק הקוראים של <b></b> · <button class="linkbtn" data-srcf="">להציג את כולם</button></p>
     ${rrows ? `<ul class="rlist" data-f="all">${rrows}</ul>` : `<p class="muted">עדיין אף אחד לא לקח${amb ? ' ממך' : ''}. שלחו את הקישור לחברים.</p>`}
     <p class="muted small">חלק שעבר 24 שעות בלי סימון חוזר למאגר, ומישהו אחר יכול לקחת אותו. בדף "החלקים שלי" כל קורא רואה כמה זמן נשאר לו.</p>
     <div class="row" style="margin-top:14px">
