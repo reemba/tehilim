@@ -87,6 +87,7 @@ function memo(key, ttl, fn) {
 const bust = () => cache.clear();
 const MIN = 60000;
 let shareCtx = null;
+let lastReaders = null;
 
 // ציור תמונת השיתוף בעמוד ערכת השיתוף
 async function paintShare() {
@@ -164,11 +165,31 @@ async function render() {
       shareCtx = { c, photo };
       return v.sharePage(c, BASE);
     }
+    if ((m = path.match(/^\/manage\/([\w-]+)$/))) {
+      await data.authReady;
+      const c = await data.getCampaign(m[1]);
+      if (!c) return v.notFound();
+      if (!data.currentUser()) return v.signInPage('ניהול ומעקב', 'כדי לראות מי הצטרף צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
+      if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לראות את דף הניהול. ודאו שהתחברתם עם אותו חשבון גוגל.');
+      const holders = await data.listHolders(m[1]);
+      lastReaders = { c, readers: await data.campaignReaders(m[1], holders) };
+      document.title = `ניהול · ${c.title}`;
+      return v.managePage({ c, holders, readers: lastReaders.readers, base: BASE });
+    }
+    if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)\/m$/))) {
+      const [c, holders] = await Promise.all([data.getCampaign(m[1]), data.listHolders(m[1])]);
+      const amb = holders.find((h) => h.id === m[2]);
+      if (!c || !amb) return v.notFound();
+      lastReaders = { c, readers: await data.campaignReaders(m[1], holders, m[2]) };
+      document.title = `ניהול · ${amb.name}`;
+      return v.managePage({ c, holders, readers: lastReaders.readers, amb, base: BASE });
+    }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
       if (!c || !h) return v.notFound();
       document.title = `${h.name} · ${c.title}`;
-      return v.holderPage({ c, h, base: BASE, flash: msg });
+      await data.authReady;
+      return v.holderPage({ c, h, base: BASE, flash: msg, manage: data.isMyAmb(m[1], m[2]) || data.canEdit(c) });
     }
     if ((m = path.match(/^\/t\/([\w.-]+)$/))) {
       const cm = await data.getCommitment(m[1]);
@@ -252,7 +273,8 @@ async function submit(action, f) {
     const n = am ? (am[1] === 'b' ? Number(am[2]) * U : Number(am[2])) : 0;
     if (!name || !n || n > U * MAX_AMB_BOOKS) return go(`/c/${m[1]}`, 'נא למלא שם ולבחור כמות.');
     const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
-    return go(`/c/${m[1]}/a/${id}`, 'דף השגריר שלכם מוכן. שלחו את הקישור לחברים.');
+    data.rememberAmb(m[1], id);
+    return go(`/c/${m[1]}/a/${id}`, 'דף השגריר שלכם מוכן. שלחו את הקישור לחברים, ובכפתור "דף הניהול שלי" תראו מי לקח מכם.');
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+):(\d+)$/))) {
     const name = clean(f.name, 80);
@@ -311,6 +333,24 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-print]')) { window.print(); return; }
   if (e.target.closest('[data-done], [data-swap], [data-kdel], [data-photo-del], [data-hide], [data-del], [data-signin], [data-signout]')) bust();
+  const fl = e.target.closest('[data-filter]');
+  if (fl) {
+    fl.parentElement.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === fl));
+    const ul = document.querySelector('.rlist'); if (ul) ul.dataset.f = fl.dataset.filter;
+    return;
+  }
+  if (e.target.closest('[data-csv]') && lastReaders) {
+    const { c, readers } = lastReaders;
+    const st = { done: 'סיים', reading: 'בקריאה', late: 'עברו 24 שעות' };
+    const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
+    const rows = [['שם', 'דרך', 'הצטרף', 'חלקים', 'נאמרו', 'מצב'],
+      ...readers.map((r) => [r.name, r.holderName || 'ישירות', r.joined ? new Date(r.joined).toLocaleString('he-IL') : '',
+        r.units.map((x) => unitInfo(c.scheme, x.u).name).join(' | '), `${r.done}/${r.units.length}`, st[r.state]])];
+    const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `קוראים-${c.slug}.csv`;
+    document.body.append(a); a.click(); a.remove();
+    return;
+  }
   const km = e.target.closest('[data-kmore]');
   if (km) {
     const slug = location.hash.match(/^#\/c\/([\w-]+)/)?.[1];

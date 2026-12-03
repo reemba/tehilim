@@ -284,7 +284,7 @@ export async function take(slug, h, { name, count, want }) {
     }
     got = picked.length;
 
-    const entries = Object.fromEntries(picked.map((u) => [`u.${u}`, { s: 't', c: token, at: serverTimestamp() }]));
+    const entries = Object.fromEntries(picked.map((u) => [`u.${u}`, { s: 't', c: token, n: name, at: serverTimestamp() }]));
     if (holder) {
       t.update(href, {
         ...entries, people: increment(1),
@@ -293,7 +293,7 @@ export async function take(slug, h, { name, count, want }) {
     } else {
       const fresh = newHolder('open', 'המאגר הכללי', '', [grow], grow.n);
       fresh.people = 1;
-      fresh.u = Object.fromEntries(picked.map((u) => [u, { s: 't', c: token, at: serverTimestamp() }]));
+      fresh.u = Object.fromEntries(picked.map((u) => [u, { s: 't', c: token, n: name, at: serverTimestamp() }]));
       t.set(href, fresh);
     }
     t.set(doc(campRef(slug), 'commitments', token), { name, holder: h, units: picked, created_at: serverTimestamp() });
@@ -341,7 +341,7 @@ export async function swapUnit(full, old) {
     }
     t.update(href, {
       [`u.${old}`]: deleteField(),
-      [`u.${pick}`]: { s: 't', c: token, at: serverTimestamp() },
+      [`u.${pick}`]: { s: 't', c: token, n: cm.name, at: serverTimestamp() },
       ...(grow ? { ranges: [...holder.ranges, grow], size: increment(1) } : {}),
     });
     t.update(mref, { units: cm.units.map((x) => (x === old ? pick : x)) });
@@ -416,7 +416,7 @@ export async function markDone(full, only) {
       .map(([k]) => Number(k.slice(1)) + 1);
 
     t.update(href, {
-      ...Object.fromEntries(mark.map((u) => [`u.${u}`, { s: 'd', c: token, at: serverTimestamp() }])),
+      ...Object.fromEntries(mark.map((u) => [`u.${u}`, { s: 'd', c: token, n: cm.name, ...(holder.u?.[u]?.c === token && holder.u[u].at ? { t0: holder.u[u].at } : {}), at: serverTimestamp() }])),
       done: increment(mark.length),
     });
     t.update(cref, {
@@ -478,4 +478,48 @@ export async function pendingMine() {
     if (!open.length) forgetToken(cm.token);
     return { cm, open, exp: Math.min(...open.map((x) => x.exp || Infinity)) };
   }).filter((x) => x.open.length);
+}
+
+// ---------- ניהול: מי הצטרף, דרך מי, ומה המצב של כל אחד ----------
+// הכול נבנה מהמחזיקים (ובהם מצב כל יחידה). שמות שחסרים ברשומות ישנות נקראים מהעמוד האישי.
+export async function campaignReaders(slug, holders, only) {
+  const now = Date.now();
+  const byTok = new Map();
+  for (const h of holders) {
+    if (only && h.id !== only) continue;
+    for (const [k, e] of Object.entries(h.u || {})) {
+      if (!e?.c) continue;
+      let r = byTok.get(e.c);
+      if (!r) { r = { token: e.c, name: e.n || '', holder: h.id, holderName: h.kind === 'open' ? null : h.name, units: [] }; byTok.set(e.c, r); }
+      const at = ms(e.at);
+      const st = e.s === 'd' ? 'done' : now - at > HOLD_MS ? 'late' : 'reading';
+      r.units.push({ u: Number(k), st, at, t0: e.t0 ? ms(e.t0) : (e.s === 'd' ? null : at) });
+    }
+  }
+  const missing = [...byTok.values()].filter((r) => !r.name).slice(0, 300);
+  await Promise.all(missing.map(async (r) => {
+    try { const d = await getDoc(doc(campRef(slug), 'commitments', r.token)); if (d.exists()) { r.name = d.data().name; r.joined = ms(d.data().created_at); } } catch { /* לא נורא */ }
+  }));
+  const list = [...byTok.values()].map((r) => {
+    r.units.sort((a, b) => a.u - b.u);
+    const times = r.units.map((x) => x.t0 || x.at).filter(Boolean);
+    r.joined ||= times.length ? Math.min(...times) : 0;
+    r.done = r.units.filter((x) => x.st === 'done').length;
+    r.late = r.units.filter((x) => x.st === 'late').length;
+    r.lastDone = Math.max(0, ...r.units.filter((x) => x.st === 'done').map((x) => x.at));
+    r.exp = Math.min(...r.units.filter((x) => x.st === 'reading').map((x) => x.at + HOLD_MS), Infinity);
+    r.state = r.done === r.units.length ? 'done' : r.late ? 'late' : 'reading';
+    r.name ||= 'ללא שם';
+    return r;
+  });
+  return list.sort((a, b) => b.joined - a.joined);
+}
+
+// השגרירים שנפתחו מהמכשיר הזה
+const AMB_KEY = 'tehillim-amb';
+export function rememberAmb(slug, id) {
+  try { const l = JSON.parse(localStorage.getItem(AMB_KEY) || '[]'); if (!l.includes(`${slug}/${id}`)) l.unshift(`${slug}/${id}`); localStorage.setItem(AMB_KEY, JSON.stringify(l.slice(0, 30))); } catch { /* אין אחסון */ }
+}
+export function isMyAmb(slug, id) {
+  try { return JSON.parse(localStorage.getItem(AMB_KEY) || '[]').includes(`${slug}/${id}`); } catch { return false; }
 }

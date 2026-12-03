@@ -356,6 +356,7 @@ function campRow(c, actions) {
 export function myPage(list, u) {
   const rows = list.map((c) => campRow(c, `
       <a class="btn sm" href="#/c/${esc(c.slug)}">צפייה</a>
+      <a class="btn sm gold" href="#/manage/${esc(c.slug)}">${I.people} ניהול ומעקב</a>
       <a class="btn line sm" href="#/edit/${esc(c.slug)}">${I.edit} עריכה והגדלת יעד</a>`)).join('');
   return `
   <section class="sky slim"><div class="wrap"><p class="eyebrow">${I.people} ${esc(u.displayName || u.email || '')}</p><h1>הגיוסים שלי</h1></div></section>
@@ -463,6 +464,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
     <div class="wrap hero">
       <div>
         ${editable ? `<a class="owner" href="#/edit/${esc(c.slug)}">${I.edit} עריכת הגיוס</a>` : ''}
+        ${editable ? `<a class="owner" href="#/manage/${esc(c.slug)}">${I.people} ניהול ומעקב</a>` : ''}
         ${editable ? `<a class="owner" href="#/share/${esc(c.slug)}">${I.share} תמונה וקוד לשיתוף</a>` : ''}
         ${editable && c.done_units >= goal ? `<a class="reached" href="#/edit/${esc(c.slug)}">${I.star} היעד הושג! להגדלת היעד</a>` : ''}
         ${memorial(c, photo)}
@@ -579,7 +581,7 @@ function takeForm(action, s, max) {
 }
 
 // ---------------- דף שגריר ----------------
-export function holderPage({ c, h, base, flash }) {
+export function holderPage({ c, h, base, flash, manage }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const now = Date.now();
   const units = [...holderUnits(h)];
@@ -607,6 +609,7 @@ export function holderPage({ c, h, base, flash }) {
     <div class="wrap hero">
       <div>
         <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a></p>
+        ${manage && h.kind === 'amb' ? `<a class="owner" href="#/c/${esc(c.slug)}/a/${esc(h.id)}/m">${I.people} דף הניהול שלי: מי לקח ממני</a>` : ''}
         <h1>${esc(h.name)}</h1>
         <p class="lead">${h.kind === 'amb' ? `לקח/ה ${esc(amountLabel(c.scheme, h.size))}` : 'המאגר הכללי של הגיוס'}${h.message ? `<br>${esc(h.message)}` : ''}</p>
         <div class="goal"><div class="goal-top"><b>${pct(done, units.length)}%</b><span>נאמר</span></div>${bar(done, done + taken, units.length)}</div>
@@ -786,5 +789,113 @@ export function sharePage(c, base) {
     <h2 class="h" style="margin-top:30px">קישור</h2>
     ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
     <p class="center" style="margin-top:18px"><a class="btn line" href="#/c/${esc(c.slug)}">לדף הגיוס</a></p>
+  </div></section>`;
+}
+
+// ---------------- ניהול ומעקב (לפותח הגיוס, ולכל שגריר על החלק שלו) ----------------
+const ago = (t) => {
+  if (!t) return '';
+  const m = Math.max(0, Date.now() - t) / 60000;
+  if (m < 2) return 'עכשיו';
+  if (m < 60) return `לפני ${Math.floor(m)} דקות`;
+  const h = m / 60;
+  if (h < 24) return Math.floor(h) === 1 ? 'לפני שעה' : `לפני ${Math.floor(h)} שעות`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'אתמול' : `לפני ${d} ימים`;
+};
+
+function weekChart(readers) {
+  const day = 86400000;
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const from = start.getTime() - (6 - i) * day;
+    const n = readers.filter((r) => r.joined >= from && r.joined < from + day).length;
+    const label = i === 6 ? 'היום' : new Date(from).toLocaleDateString('he-IL', { weekday: 'short' }).replace(/^יום /, '');
+    return { n, label };
+  });
+  const max = Math.max(1, ...days.map((d) => d.n));
+  return `<div class="wk" role="img" aria-label="הצטרפויות בשבוע האחרון">${days.map((d) =>
+    `<div class="wk-c"><b>${d.n || ''}</b><i style="height:${Math.round((d.n / max) * 100)}%"></i><span>${esc(d.label)}</span></div>`).join('')}</div>`;
+}
+
+export function managePage({ c, holders, readers, amb, base }) {
+  const s = scheme(c.scheme);
+  const now = Date.now();
+  const scopeH = amb ? holders.filter((h) => h.id === amb.id) : holders;
+  const size = scopeH.reduce((a, h) => a + (h.size || 0), 0);
+  let free = 0;
+  for (const h of scopeH) for (const u of holderUnits(h)) { const st = unitState(h, u, now).s; if (st === 'free' || st === 'expired') free++; }
+  const taken = readers.reduce((a, r) => a + r.units.length, 0);
+  const done = readers.reduce((a, r) => a + r.done, 0);
+  const late = readers.reduce((a, r) => a + r.late, 0);
+  const cnt = { all: readers.length, reading: readers.filter((r) => r.state === 'reading').length, done: readers.filter((r) => r.state === 'done').length, late: readers.filter((r) => r.state === 'late').length };
+
+  const tiles = `<div class="kpis">
+    <div class="kpi">${I.people}<b>${readers.length}</b><span>קוראים</span></div>
+    <div class="kpi">${I.book}<b>${taken}</b><span>${esc(s.many)} נלקחו</span></div>
+    <div class="kpi gold">${I.star}<b>${done}</b><span>${esc(s.many)} נאמרו</span></div>
+    <div class="kpi${late ? ' warn' : ''}">${I.clock}<b>${late}</b><span>עברו 24 שעות</span></div>
+    ${amb ? `<div class="kpi">${I.flag}<b>${free}</b><span>עוד פנויים אצלך</span></div>` : ''}
+  </div>`;
+
+  const sources = amb ? '' : (() => {
+    const rows = holders.slice().sort((a, b) => (a.kind === 'open' ? -1 : b.kind === 'open' ? 1 : (b.people || 0) - (a.people || 0))).map((h) => {
+      const rs = readers.filter((r) => r.holder === h.id);
+      const d = rs.reduce((a, r) => a + r.done, 0);
+      const tk = rs.reduce((a, r) => a + r.units.length, 0);
+      const name = h.kind === 'open' ? 'ישירות מדף הגיוס' : h.name;
+      return `<div class="src">
+        <span class="grow"><b>${esc(name)}</b><small>${rs.length} קוראים · ${tk} ${esc(s.many)} נלקחו${h.kind === 'open' ? '' : ` מתוך ${h.size}`} · ${d} נאמרו</small>
+        ${bar(d, tk, h.kind === 'open' ? Math.max(tk, 1) : h.size)}</span>
+        ${h.kind === 'open' ? '' : `<a class="btn line sm" href="#/c/${esc(c.slug)}/a/${esc(h.id)}/m">פירוט</a>`}
+      </div>`;
+    }).join('');
+    return `<h2 class="h">${I.share} איך הגיעו</h2><div class="srcs">${rows || '<p class="muted">עדיין אין מצטרפים.</p>'}</div>`;
+  })();
+
+  const rrows = readers.map((r) => {
+    let lastB = 0;
+    const chips = r.units.slice(0, 10).map((x) => {
+      const info = unitInfo(c.scheme, x.u);
+      const head = c.goal_books > 1 && info.book !== lastB ? `<span class="ub">ספר ${info.book}</span>` : '';
+      lastB = info.book;
+      return `${head}<span class="uc ${x.st}">${esc(info.name.replace(/^פרק /, ''))}</span>`;
+    }).join('') + (r.units.length > 10 ? `<span class="uc">+${r.units.length - 10}</span>` : '');
+    const status = r.state === 'done' ? `<span class="rs ok">✓ סיים/ה${r.lastDone ? ` · ${esc(ago(r.lastDone))}` : ''}</span>`
+      : r.state === 'late' ? `<span class="rs late">${r.late} ${r.late === 1 ? 'חלק עבר' : 'חלקים עברו'} 24 שעות בלי סימון</span>`
+        : `<span class="rs">${r.done}/${r.units.length} נאמרו · ${esc(timeLeft(r.exp))}</span>`;
+    return `<li data-st="${r.state}">
+      <div class="rr-top"><b>${esc(r.name)}</b>${amb ? '' : `<span class="tag">${r.holderName ? `דרך ${esc(r.holderName)}` : 'ישירות'}</span>`}<small class="muted">${esc(ago(r.joined))}</small></div>
+      <div class="rr-u">${chips}</div>${status}
+    </li>`;
+  }).join('');
+
+  const back = amb ? `#/c/${esc(c.slug)}/a/${esc(amb.id)}` : `#/c/${esc(c.slug)}`;
+  const link = amb ? `${base}/c/${c.slug}/a/${amb.id}` : `${base}/c/${c.slug}`;
+  return `${dedBar(c)}
+  <section class="sky slim"><div class="wrap">
+    <p class="eyebrow">${I.people} ${amb ? 'דף הניהול של השגריר' : 'ניהול ומעקב'}</p>
+    <h1>${esc(amb ? amb.name : c.title)}</h1>
+    ${amb ? `<p class="lead">לקח/ה ${esc(amountLabel(c.scheme, size))}. כאן רואים מי לקח ממך, מה כבר נאמר ומה עוד מחכה.</p>` : '<p class="lead">מי הצטרף, דרך מי, ומה המצב של כל אחד.</p>'}
+  </div></section>
+  <section class="band lift"><div class="panel">
+    ${tiles}
+    ${amb ? `<div class="me-prog"><div class="me-top"><b>${pct(done, size)}%</b><span>מהחלק שלך נאמר</span></div>${bar(done, taken, size)}</div>` : ''}
+    <h2 class="h">הצטרפו בשבוע האחרון</h2>
+    ${weekChart(readers)}
+    ${sources}
+    <h2 class="h">${I.people} הקוראים</h2>
+    <div class="chips tabs fl" role="tablist">
+      ${[['all', 'הכול'], ['reading', 'קוראים עכשיו'], ['done', 'סיימו'], ['late', 'באיחור']].map(([k, t], i) => `<button class="tab${i ? '' : ' on'}" data-filter="${k}">${t} <small>${cnt[k]}</small></button>`).join('')}
+    </div>
+    ${rrows ? `<ul class="rlist" data-f="all">${rrows}</ul>` : `<p class="muted">עדיין אף אחד לא לקח${amb ? ' ממך' : ''}. שלחו את הקישור לחברים.</p>`}
+    <p class="muted small">חלק שעבר 24 שעות בלי סימון חוזר למאגר, ומישהו אחר יכול לקחת אותו. בדף "החלקים שלי" כל קורא רואה כמה זמן נשאר לו.</p>
+    <div class="row" style="margin-top:14px">
+      ${readers.length ? '<button class="btn line sm" data-csv>הורדת הרשימה לגיליון</button>' : ''}
+      <a class="btn line sm" href="${back}">${amb ? 'לדף השגריר' : 'לדף הגיוס'}</a>
+    </div>
+    <h2 class="h" style="margin-top:26px">${I.share} הקישור ${amb ? 'שלך' : 'לגיוס'}</h2>
+    ${shareBox(link, amb ? `${c.dedication_type} ${c.names}. קחו פרק תהילים מהחלק שלי:` : `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
+    ${amb ? `<div class="linkbox small" style="margin-top:14px">שמרו לעצמכם את הקישור לדף הניהול הזה (לא לשלוח לחברים): <code>${esc(`${base}/c/${c.slug}/a/${amb.id}/m`)}</code> <button class="btn line sm" data-copy="${esc(`${base}/c/${c.slug}/a/${amb.id}/m`)}">העתקה</button></div>` : ''}
   </div></section>`;
 }
