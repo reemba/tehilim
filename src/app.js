@@ -1,6 +1,6 @@
 import * as v from './views.js';
 import * as data from './data.js';
-import { scheme, perBook, MAX_AMB_BOOKS, hebNum } from './units.js';
+import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo } from './units.js';
 import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
 
 const app = document.getElementById('app');
@@ -118,11 +118,11 @@ async function render() {
       return v.editPage(c);
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
-      const [c, recent, kabs] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1]), data.listKabbalot(m[1]).catch(() => [])]);
+      const [c, recent, kabs, holders] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1]), data.listKabbalot(m[1]).catch(() => []), data.listHolders(m[1])]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       await data.authReady;
-      return v.campaignPage({ c, recent, kabs, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c) });
+      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c) });
     }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
@@ -211,6 +211,12 @@ async function submit(action, f) {
     const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
     return go(`/c/${m[1]}/a/${id}`, 'דף השגריר שלכם מוכן. שלחו את הקישור לחברים.');
   }
+  if ((m = action.match(/^take:([\w-]+):([\w-]+):(\d+)$/))) {
+    const name = clean(f.name, 80);
+    if (!name) throw new data.UserError('נא למלא שם.');
+    const { token } = await data.take(m[1], m[2], { name, count: 1, want: Number(m[3]) });
+    return go(`/r/${token}/${m[3]}`);
+  }
   if ((m = action.match(/^take:([\w-]+):([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);
     const name = clean(f.name, 80);
@@ -264,8 +270,23 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  const pk = e.target.closest('[data-pick]');
+  if (pk) {
+    const sh = document.getElementById('pick');
+    const slug = location.hash.match(/^#\/c\/([\w-]+)/)?.[1];
+    if (!sh || !slug) return;
+    const c = await data.getCampaign(slug);
+    const info = unitInfo(c.scheme, Number(pk.dataset.pick));
+    sh.querySelector('.pick-what').innerHTML = `<b>${v.esc(info.name)}</b><br><span class="muted">${info.name !== info.range ? `${v.esc(info.range)} · ` : ''}ספר מס׳ ${info.book}</span>`;
+    const form = sh.querySelector('form');
+    form.dataset.action = `take:${slug}:${pk.dataset.h}:${pk.dataset.pick}`;
+    form.querySelector('.error')?.remove();
+    sh.hidden = false; document.body.classList.add('noscroll');
+    setTimeout(() => form.querySelector('[name=name]').focus(), 60);
+    return;
+  }
   if (e.target.closest('[data-comm]')) { openSheet(); return; }
-  if (e.target.closest('[data-sheet-close]') || e.target.id === 'sheet') { closeSheet(); return; }
+  if (e.target.closest('[data-sheet-close]') || e.target.classList?.contains('sheet')) { closeSheet(); return; }
   const tb = e.target.closest('[data-cm],[data-cch]');
   if (tb) {
     tb.parentElement.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === tb));
@@ -363,8 +384,7 @@ function openSheet() {
   loadComm();
 }
 function closeSheet() {
-  const sh = document.getElementById('sheet');
-  if (sh) sh.hidden = true;
+  document.querySelectorAll('.sheet').forEach((sh) => { sh.hidden = true; });
   document.body.classList.remove('noscroll');
 }
 async function loadComm() {

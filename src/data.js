@@ -108,6 +108,11 @@ export async function listCampaigns() {
   return s.docs.map((d) => ({ ...d.data(), slug: d.id })).filter((c) => !c.hidden).slice(0, 30);
 }
 
+export async function listHolders(slug) {
+  const s = await getDocs(collection(campRef(slug), 'holders'));
+  return s.docs.map((d) => ({ ...d.data(), id: d.id }));
+}
+
 export async function getHolder(slug, h) {
   const s = await getDoc(holderRef(slug, h));
   return s.exists() ? { ...s.data(), id: s.id } : null;
@@ -231,7 +236,7 @@ export async function createAmbassador(slug, { name, message, n, wholeBooks }) {
 }
 
 // קורא לוקח count יחידות מתוך מחזיק (שגריר או המאגר הכללי)
-export async function take(slug, h, { name, count }) {
+export async function take(slug, h, { name, count, want }) {
   const token = rid(12);
   let got = 0;
   await withRetry(() => runTransaction(db, async (t) => {
@@ -245,15 +250,29 @@ export async function take(slug, h, { name, count }) {
     const now = Date.now();
 
     const picked = [];
-    if (holder) {
+    let grow = null;
+    if (want !== undefined) {
+      // פרק מסוים שנבחר מהרשת
+      if (want < c.next_unit) {
+        const mine = holder && holder.ranges.some((r) => want >= r.s && want < r.s + r.n);
+        if (!mine) throw new UserError('הפרק הזה כבר לא פנוי. בחרו פרק אחר.');
+        const st = unitState(holder, want, now);
+        if (st.s !== 'free' && st.s !== 'expired') throw new UserError('מישהו כבר לקח את הפרק הזה ממש עכשיו. בחרו פרק אחר.');
+      } else {
+        if (h !== OPEN) throw new UserError('הפרק הזה כבר לא פנוי. בחרו פרק אחר.');
+        // הפרקים שבדרך עוברים למאגר הכללי, כדי שלא יישארו חורים
+        grow = { s: c.next_unit, n: want - c.next_unit + 1 };
+      }
+      picked.push(want);
+    }
+    if (want === undefined && holder) {
       for (const u of holderUnits(holder)) {
         const st = unitState(holder, u, now);
         if (st.s === 'free' || st.s === 'expired') picked.push(u);
         if (picked.length === count) break;
       }
     }
-    let grow = null;
-    if (picked.length < count) {
+    if (want === undefined && picked.length < count) {
       if (h !== OPEN) {
         if (!picked.length) throw new UserError('כל החלק של השגריר כבר חולק. אפשר לקחת מהגיוס הכללי.');
       } else {

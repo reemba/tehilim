@@ -306,3 +306,40 @@ body.noscroll{overflow:hidden}
   body:has(.sticky-cta) footer{padding-bottom:110px}
 }
 @media(max-width:600px){.ring{width:100px;height:100px}.rv b{font-size:26px}.enc{font-size:19px}.prog{gap:8px 14px;padding:12px}}
+
+/* ---- בחירת פרק מהרשת ---- */
+button.cell{font:inherit;font-family:"Frank Ruhl Libre",serif;padding:0;border:0;cursor:pointer;color:#8a8578}
+.cell.free{background:#fff;box-shadow:inset 0 0 0 1.5px #dcd3c0;transition:transform .12s,box-shadow .12s}
+.cell.free:hover,.cell.free:focus-visible{transform:scale(1.12);box-shadow:inset 0 0 0 2px var(--gold);color:var(--gold-deep);z-index:1}
+.pick-hint{text-align:center;font-size:13px;color:var(--gold-deep);margin:8px 0 0;font-weight:600}
+.pick-box{max-width:480px}
+.pick-what{font-family:"Frank Ruhl Libre",serif;font-size:24px;color:var(--blue-deep);text-align:center;margin:4px 0 16px;line-height:1.35}
+.pick-what span{font:15px "Assistant",sans-serif}
+.pick-box .form{padding-bottom:10px}
+
+/* ---- התקדמות אישית ---- */
+.me-prog{background:var(--gold-pale);border:1px solid var(--gold-soft);border-radius:18px;padding:14px 16px;margin-bottom:14px}
+.me-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.me-top b{font-family:"Frank Ruhl Libre",serif;font-size:26px;color:var(--gold-deep)}
+.me-top span{color:var(--ink);font-weight:600}
+.me-steps{display:flex;gap:5px;margin-top:10px}
+.me-steps i{flex:1;height:10px;border-radius:99px;background:#ead9aa;max-width:60px}
+.me-steps i.on{background:linear-gradient(90deg,#d8a93f,#f0cf7a);box-shadow:0 0 8px #f0cf7a99}
+.btn.wide{display:flex;width:100%;margin:4px 0 6px}
+/* ---- כרטיסי גיוס ---- */
+.camp-p{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
+.camp-p b{font-family:"Frank Ruhl Libre",serif;font-size:24px;color:var(--gold-deep)}
+.camp-p span{font-size:14px;color:var(--muted);font-weight:600}
+/* ---- שלד טעינה ---- */
+.skel{padding:0!important}
+.sk-ded{height:74px;background:linear-gradient(180deg,#fff9e9,#f9ecc8)}
+.sk-sky{position:relative;height:300px;border-radius:0 0 28px 28px;background:linear-gradient(160deg,var(--sky-a),var(--sky-b) 60%,var(--sky-c));padding:40px max(5vw,16px)}
+.sk-card{max-width:760px;margin:-60px auto 0;position:relative;background:#fff;border-radius:22px;padding:24px;box-shadow:var(--shadow);width:calc(100% - 32px)}
+.sk-l{display:block;height:16px;border-radius:99px;margin:12px 0;background:linear-gradient(90deg,#ffffff22,#ffffff55,#ffffff22);background-size:200% 100%;animation:shim 1.2s infinite linear}
+.sk-card .sk-l{background:linear-gradient(90deg,#f1ece2,#faf7f1,#f1ece2);background-size:200% 100%}
+.sk-sky .sk-l:first-child{height:34px}
+.w40{width:40%}.w50{width:50%}.w60{width:60%}.w70{width:70%}.w80{width:80%}
+.sk-ring{position:absolute;inset-inline-end:max(5vw,16px);top:40px;width:100px;height:100px;border-radius:50%;border:11px solid #ffffff30}
+@keyframes shim{to{background-position:-200% 0}}
+.grid .cell{font-size:clamp(9px,1.3vw,14px)}
+.grid[data-u="150"] .cell{letter-spacing:-.5px}

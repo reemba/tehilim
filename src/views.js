@@ -58,7 +58,7 @@ const bar = (done, taken, total) => `<div class="bar"><span class="tk" style="wi
 
 function gridCols(U) { return U === 150 ? 15 : U === 30 ? 6 : U === 7 ? 4 : 5; }
 function cellLabel(key, k) {
-  if (key === 'chapters') return '';
+  if (key === 'chapters') return hebNum(k + 1).replace(/["']/g, '');
   if (key === 'week') return ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש״ק'][k];
   return hebNum(k + 1).replace(/["']/g, '');
 }
@@ -157,6 +157,7 @@ export function home(campaigns) {
     return `<a class="camp" href="#/c/${esc(c.slug)}">
       <div class="camp-ded">${I.heart}${esc(c.dedication_type)} ${esc(c.names)}</div>
       <h3>${esc(c.title)}</h3>
+      <div class="camp-p"><b>${pctTxt(Math.min(100, goal ? (c.done_units / goal) * 100 : 0))}%</b><span>${esc(encourage(c))}</span></div>
       ${bar(c.done_units, c.next_unit, goal)}
       <div class="meta"><span>${c.done_units < U ? `<b>${c.done_units}</b> ${esc(scheme(c.scheme).many)} נאמרו · יעד ${c.goal_books} ספרים` : `<b>${fmtBooks(c.done_units, U)}</b> מתוך ${c.goal_books} ספרים`}</span><span>${I.people}${c.people} משתתפים</span></div>
     </a>`;
@@ -333,28 +334,61 @@ export function adminPage(list) {
 }
 
 // ---------------- רשת היחידות של ספר ----------------
-function bookGrid(c, book, stateOf) {
+// מצב אמיתי של כל יחידה לפי המחזיקים: נאמר / בקריאה / פנוי (ומי מחזיק בה)
+export function unitStatusFn(c, holders) {
+  const U = perBook(c.scheme); const now = Date.now();
+  const dstr = (b) => c.dmap?.[`b${b}`] || '';
+  return (u) => {
+    if (dstr(Math.floor(u / U))[u % U] === '1') return { st: 'done' };
+    const h = holders.find((x) => x.ranges?.some((r) => u >= r.s && u < r.s + r.n));
+    if (!h) return { st: 'free', h: OPEN };
+    const s = unitState(h, u, now).s;
+    return s === 'done' ? { st: 'done' } : s === 'taken' ? { st: 'taken' } : { st: 'free', h: h.id };
+  };
+}
+
+function cellHtml(c, u, label, status, only) {
+  const info = unitInfo(c.scheme, u);
+  const t = esc(`${info.name} · ${info.range}`);
+  if (status.st === 'free' && (!only || status.h === only)) {
+    return `<button class="cell free" data-pick="${u}" data-h="${esc(status.h)}" title="${t}" aria-label="${t}: פנוי, לחצו לבחירה">${label}</button>`;
+  }
+  return `<span class="cell ${status.st === 'free' ? '' : status.st}" title="${t}">${label}</span>`;
+}
+
+function bookGrid(c, book, statusOf) {
   const U = perBook(c.scheme);
   const cells = Array.from({ length: U }, (_, k) => {
     const u = (book - 1) * U + k;
-    const st = stateOf(u);
-    const info = unitInfo(c.scheme, u);
-    return `<span class="cell ${st}" title="${esc(`${info.name} · ${info.range}`)}">${cellLabel(c.scheme, k)}</span>`;
+    return cellHtml(c, u, cellLabel(c.scheme, k), statusOf(u));
   }).join('');
   return `<div class="grid" style="--cols:${gridCols(U)}" data-u="${U}">${cells}</div>`;
 }
 
-const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div>`;
+export function pickSheet(c) {
+  return `<div class="sheet" id="pick" hidden>
+    <div class="sheet-box pick-box" role="dialog" aria-modal="true" aria-labelledby="pick-t">
+      <div class="sheet-head"><b id="pick-t">בחירת פרק</b><button class="x" data-sheet-close aria-label="סגירה">✕</button></div>
+      <p class="pick-what"></p>
+      <form class="form" data-action="">
+        <label>השם שלי<input name="name" required maxlength="80" placeholder="יוצג ברשימת המצטרפים"></label>
+        <input type="hidden" name="count" value="1">
+        <button class="btn gold big">${I.book} זה הפרק שלי</button>
+      </form>
+    </div></div>`;
+}
+
+const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div><p class="pick-hint">לחצו על פרק פנוי כדי לבחור אותו</p>`;
 
 // ---------------- דף גיוס ----------------
-export function campaignPage({ c, recent, kabs = [], base, flash, book, editable }) {
+export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
-  const books = Math.max(1, Math.ceil(c.next_unit / U));
+  const books = Math.min(c.goal_books, Math.max(1, Math.ceil(c.next_unit / U) + (c.next_unit % U === 0 ? 1 : 0)));
   const dstr = (b) => c.dmap?.[`b${b - 1}`] || '';
   const firstOpen = Array.from({ length: books }, (_, i) => i + 1).find((b) => dstr(b).length !== U || dstr(b).includes('0')) || books;
   const cur = Math.min(Math.max(1, book || firstOpen), books);
-  const stateOf = (u) => (dstr(Math.floor(u / U) + 1)[u % U] === '1' ? 'done' : u < c.next_unit ? 'taken' : '');
+  const statusOf = unitStatusFn(c, holders);
   const link = `${base}/c/${c.slug}`;
   const ambs = Object.entries(c.hs || {}).filter(([, h]) => h.kind === 'amb')
     .sort(([, a], [, b]) => b.done - a.done || b.size - a.size);
@@ -401,7 +435,7 @@ export function campaignPage({ c, recent, kabs = [], base, flash, book, editable
           <span>ספר מס׳ ${cur}${books > 1 ? ` מתוך ${books}` : ''}</span>
           ${cur < books ? `<a class="nav" href="#/c/${esc(c.slug)}/b/${cur + 1}" aria-label="הספר הבא">‹</a>` : '<span class="nav"></span>'}
         </div>
-        ${bookGrid(c, cur, stateOf)}
+        ${bookGrid(c, cur, statusOf)}
         ${legend}
       </div>
     </div>
@@ -445,7 +479,7 @@ export function campaignPage({ c, recent, kabs = [], base, flash, book, editable
     </div>
   </section>
   ${kabbalaWall(c, kabs, editable)}
-  ${stickyCta()}`;
+  ${stickyCta()}${pickSheet(c)}`;
 }
 
 // ---------------- קבלות טובות ----------------
@@ -509,8 +543,8 @@ export function holderPage({ c, h, base, flash }) {
       <div class="mini-t">ספר מס׳ ${b}</div>
       <div class="grid small" style="--cols:${Math.min(gridCols(U), us.length)}">${us.map((u) => {
         const k = u % U; const info = unitInfo(c.scheme, u);
-        const cls = st[u] === 'done' ? 'done' : st[u] === 'taken' ? 'taken' : '';
-        return `<span class="cell ${cls}" title="${esc(`${info.name} · ${info.range}`)}">${c.scheme === 'chapters' ? hebNum(k + 1).replace(/["']/g, '') : cellLabel(c.scheme, k)}</span>`;
+        const status = st[u] === 'done' ? { st: 'done' } : st[u] === 'taken' ? { st: 'taken' } : { st: 'free', h: h.id };
+        return cellHtml(c, u, c.scheme === 'chapters' ? hebNum(k + 1).replace(/["']/g, '') : cellLabel(c.scheme, k), status);
       }).join('')}</div>
     </div>`).join('');
 
@@ -553,7 +587,7 @@ export function holderPage({ c, h, base, flash }) {
         ${shareBox(link, `${c.dedication_type} ${c.names}. קחו חלק בתהילים שלקחתי על עצמי:`)}
       </div>
     </div>
-  </section>`;
+  </section>${free > 0 ? stickyCta() : ''}${pickSheet(c)}`;
 }
 
 // ---------------- העמוד האישי ----------------
@@ -567,15 +601,20 @@ export function minePage({ token, name, c, holder, units }, base) {
       reclaim: `<a class="btn sm line" href="#/r/${esc(token)}/${u}">לקריאה</a><small class="muted">עברו 24 שעות, אבל עדיין אפשר לקרוא ולסמן</small>`,
       released: '<small class="muted">עברו 24 שעות והחלק עבר לקורא אחר</small>',
     }[s];
-    return `<li class="${s}"><span class="grow"><b>${esc(info.name)}</b><small>${esc(info.range)} · ספר מס׳ ${info.book}</small></span><span class="st">${status}</span></li>`;
+    return `<li class="${s}"><span class="grow"><b>${esc(info.name)}</b><small>${info.name !== info.range ? `${esc(info.range)} · ` : ''}ספר מס׳ ${info.book}</small></span><span class="st">${status}</span></li>`;
   }).join('');
   const left = units.filter((x) => x.s === 'mine' || x.s === 'reclaim').length;
+  const doneN = units.filter((x) => x.s === 'done').length;
   return `${dedBar(c)}
   <section class="sky slim"><div class="wrap">
     <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a>${holder.kind === 'amb' ? ` · דרך ${esc(holder.name)}` : ''}</p>
     <h1>${esc(name)}, תודה שהצטרפת</h1></div></section>
   <section class="band lift"><div class="panel narrow">
-    <p class="intro">${left ? 'אלה החלקים שלך. לחיצה על "לקריאה" פותחת את הטקסט, ובסופו מסמנים שסיימת.' : 'כל החלקים שלך נאמרו. תזכו למצוות!'}</p>
+    <div class="me-prog">
+      <div class="me-top"><b>${doneN} מתוך ${units.length}</b><span>${left ? (doneN ? 'כל הכבוד, ממשיכים!' : 'בהצלחה! החלק הראשון מחכה לך') : 'סיימת הכול. תזכו למצוות! 🙏'}</span></div>
+      <div class="me-steps">${units.map((x) => `<i class="${x.s === 'done' ? 'on' : ''}"></i>`).join('')}</div>
+    </div>
+    ${left ? (() => { const nx = units.find((x) => x.s === 'mine' || x.s === 'reclaim'); return `<a class="btn gold big wide" href="#/r/${esc(token)}/${nx.u}">${I.book} ${doneN ? 'להמשיך לחלק הבא' : 'להתחיל לקרוא'}</a>`; })() : `<a class="btn line wide" href="#/c/${esc(c.slug)}">לקחת עוד פרק בגיוס</a>`}
     <ul class="units">${rows}</ul>
     <p class="muted small">חלק שלא סומן תוך 24 שעות חוזר למאגר, כדי שהספר ייסגר.</p>
     <div class="linkbox small">שמרו את הקישור לעמוד הזה: <code>${esc(link)}</code> <button class="btn line sm" data-copy="${esc(link)}">העתקה</button></div>
@@ -614,7 +653,7 @@ export function readPage({ cm, u, text, fs }) {
   return `${dedBar(c)}
   <section class="band reader"><article class="page" style="--fs:${fs}px">
     <header class="center">
-      <div class="muted">${esc(info.name)} · ספר מס׳ ${info.book}</div>
+      <div class="muted">${info.name !== info.range ? `${esc(info.name)} · ` : ''}ספר מס׳ ${info.book}</div>
       <h1 class="t">${esc(info.range)}</h1>
       <div class="tools"><button data-fs="-2" aria-label="הקטנת הגופן">א-</button><button data-fs="2" aria-label="הגדלת הגופן">א+</button>
         <button class="comm-btn" data-comm>${I.book} פרשנים</button></div>
@@ -635,7 +674,11 @@ export function readPage({ cm, u, text, fs }) {
 }
 
 export const notFound = () => `<section class="band"><div class="panel narrow center"><h1 class="t">העמוד לא נמצא</h1><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
-export const loading = () => `<p class="loading">טוען…</p>`;
+export const loading = () => `<div class="loading skel" aria-label="טוען">
+  <div class="sk-ded"></div>
+  <div class="sk-sky"><i class="sk-l w60"></i><i class="sk-l w40"></i><i class="sk-ring"></i></div>
+  <div class="sk-card"><i class="sk-l w80"></i><i class="sk-l w50"></i><i class="sk-l w70"></i></div>
+</div>`;
 export const errorPage = (msg) => `<section class="band"><div class="panel narrow center"><h1 class="t">משהו השתבש</h1><p>${esc(msg)}</p><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
 
 export { MAX_AMB_BOOKS };
