@@ -21,7 +21,14 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
 
 // ---------- התחברות (רק למי שפותח ומנהל גיוסים) ----------
 // מנהל האתר. אותה כתובת מופיעה גם בכללי האבטחה, ושם נעשית הבדיקה האמיתית.
-export const ADMIN_EMAILS = ['tehilimlekolam@gmail.com'];
+// טביעת אצבע (SHA-256) של כתובות המנהלים, ולא הכתובות עצמן. אותה רשימה בכללי האבטחה, ושם נעשית הבדיקה האמיתית.
+const ADMIN_HASHES = ['fcaba896fd201ff37163d7a8113ca95203c939688a7f1a5dfc0008f8018ecf9e', '8105e3ddb51bc162f9450b2e3ccf160c480a7057dffe7e1cc86781ba94978fbe'];
+let adminNow = false;
+async function checkAdmin(u) {
+  if (!u?.email || !u.emailVerified || !crypto?.subtle) return false;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.email.toLowerCase()));
+  return ADMIN_HASHES.includes([...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+}
 const LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const SIGNED_KEY = 'tehillim-signed';
 let user = null;
@@ -30,7 +37,8 @@ let authP = null;
 const listeners = new Set();
 function loadAuth() {
   return (authP ||= import('./auth.js').then(async (m) => {
-    await m.init(app, LOCAL, (u) => {
+    await m.init(app, LOCAL, async (u) => {
+      adminNow = await checkAdmin(u).catch(() => false);
       user = u;
       try { if (u) localStorage.setItem(SIGNED_KEY, '1'); else localStorage.removeItem(SIGNED_KEY); } catch { /* אין אחסון */ }
       listeners.forEach((f) => f(u));
@@ -49,7 +57,7 @@ export const authReady = signedBefore ? loadAuth().then(() => {}, () => {}) : Pr
 export const needAuth = () => loadAuth().then(() => {}, () => {});
 export const onUser = (f) => listeners.add(f);
 export const currentUser = () => user;
-export const isAdmin = (u = user) => !!u && u.emailVerified && ADMIN_EMAILS.includes(u.email);
+export const isAdmin = (u = user) => !!u && u === user && adminNow;
 export const canEdit = (c, u = user) => !!u && (c.owner === u.uid || isAdmin(u));
 
 export async function signIn() {

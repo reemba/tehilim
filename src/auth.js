@@ -18,7 +18,7 @@ export function init(app, local, cb) {
   }
   return new Promise((res) => {
     let first = true;
-    onAuthStateChanged(auth, (u) => { cb(u); if (first) { first = false; res(); } });
+    onAuthStateChanged(auth, async (u) => { await cb(u); if (first) { first = false; res(); } });
   });
 }
 export const popup = () => signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver);

@@ -13,10 +13,12 @@ service cloud.firestore {
     }
     function delta(f) { return request.resource.data[f] - resource.data[f]; }
 
-    // מנהל האתר: מזוהה לפי חשבון הגוגל שלו
+    // מנהלי האתר: מזוהים לפי חשבון הגוגל. שומרים רק טביעת אצבע (SHA-256) של הכתובת, כדי שהכתובות לא יופיעו בקוד הפתוח
     function isAdmin() {
       return request.auth != null && request.auth.token.email_verified == true
-        && request.auth.token.email in ['tehilimlekolam@gmail.com'];
+        && hashing.sha256(request.auth.token.email.lower()).toHexString().lower() in [
+          'fcaba896fd201ff37163d7a8113ca95203c939688a7f1a5dfc0008f8018ecf9e',
+          '8105e3ddb51bc162f9450b2e3ccf160c480a7057dffe7e1cc86781ba94978fbe'];
     }
 
     // 10 ספרים × 150 פרקים — הכמות המרבית ששגריר יכול לקחת בבת אחת
