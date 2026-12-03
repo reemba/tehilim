@@ -37,13 +37,19 @@ async function render() {
     if (path === '/new') return v.newCampaign();
     if ((m = path.match(/^\/created\/([\w-]+)$/))) {
       const c = await data.getCampaign(m[1]);
-      return c ? v.created(c, BASE) : v.notFound();
+      return c ? v.created(c, BASE, data.savedAdminKey(m[1])) : v.notFound();
+    }
+    if ((m = path.match(/^\/m\/([\w-]+)\.([\w-]+)$/))) {
+      const c = await data.getCampaign(m[1]);
+      if (!c) return v.notFound();
+      document.title = `ניהול · ${c.title}`;
+      return v.editPage(c, m[2], BASE);
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
       const [c, recent] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1])]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
-      return v.campaignPage({ c, recent, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0 });
+      return v.campaignPage({ c, recent, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, adminKey: data.savedAdminKey(m[1]) });
     }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
@@ -85,18 +91,25 @@ function describeError(e) {
 // ---------- טפסים ----------
 async function submit(action, f) {
   let m;
+  const details = () => ({
+    title: clean(f.title, 100),
+    dedication_type: v.DEDICATIONS.includes(f.dedication_type) ? f.dedication_type : v.DEDICATIONS[0],
+    names: clean(f.names, 200),
+    description: clean(f.description, 2000),
+    goal_books: intIn(f.goal_books, 1, 1000),
+    end_date: /^\d{4}-\d{2}-\d{2}$/.test(f.end_date || '') ? f.end_date : null,
+  });
+  const MISSING = 'נא למלא שם, כותרת ויעד בין 1 ל־1000 ספרים.';
   if (action === 'new') {
-    const val = {
-      title: clean(f.title, 100),
-      dedication_type: v.DEDICATIONS.includes(f.dedication_type) ? f.dedication_type : v.DEDICATIONS[0],
-      names: clean(f.names, 200),
-      description: clean(f.description, 2000),
-      goal_books: intIn(f.goal_books, 1, 1000),
-      end_date: /^\d{4}-\d{2}-\d{2}$/.test(f.end_date || '') ? f.end_date : null,
-      scheme: ['chapters', 'month', 'week', 'books'].includes(f.scheme) ? f.scheme : 'chapters',
-    };
-    if (!val.title || !val.names || !val.goal_books) return show(v.newCampaign('נא למלא שם, כותרת ויעד בין 1 ל־1000 ספרים.', f));
+    const val = { ...details(), scheme: ['chapters', 'month', 'week', 'books'].includes(f.scheme) ? f.scheme : 'chapters' };
+    if (!val.title || !val.names || !val.goal_books) return show(v.newCampaign(MISSING, f));
     return go(`/created/${await data.createCampaign(val)}`);
+  }
+  if ((m = action.match(/^edit:([\w-]+)\.([\w-]+)$/))) {
+    const val = details();
+    if (!val.title || !val.names || !val.goal_books) throw new data.UserError(MISSING);
+    await data.updateCampaign(m[1], m[2], val);
+    return go(`/c/${m[1]}`, 'השינויים נשמרו.');
   }
   if ((m = action.match(/^amb:([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);

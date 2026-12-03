@@ -8,22 +8,36 @@ const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
 
 export const DEDICATIONS = ['לרפואת', 'לעילוי נשמת', 'להצלחת', 'לזיווג הגון עבור', 'לזרע של קיימא עבור', 'לישועת', 'להודיה על', 'לזכות'];
 
-export const dedBar = (c) => `<div class="ded">${esc(c.dedication_type)} <b>${esc(c.names)}</b>
-  ${c.dedication_type === 'לרפואת' ? '<small>בתוך שאר חולי ישראל</small>' : ''}</div>`;
+export const dedBar = (c) => `<div class="ded"><span class="orn" aria-hidden="true">✦</span>
+  <span>${esc(c.dedication_type)} <b>${esc(c.names)}</b>${c.dedication_type === 'לרפואת' ? '<small>בתוך שאר חולי ישראל</small>' : ''}</span>
+  <span class="orn" aria-hidden="true">✦</span></div>`;
+
+const ic = (d, extra = '') => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`;
+const I = {
+  book: ic('<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>'),
+  people: ic('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.4 1.7 5 4.8"/>'),
+  flag: ic('<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>'),
+  heart: ic('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  share: ic('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
+  edit: ic('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>'),
+  star: ic('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>'),
+};
+export const ICONS = I;
 
 const shareBox = (link, text) => `
   <div class="share">
     <div class="linkbox"><code>${esc(link)}</code></div>
     <div class="row">
+      <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}">שליחה בוואטסאפ</a>
       <button class="btn line sm" data-copy="${esc(link)}">העתקת קישור</button>
-      <a class="btn line sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}">שליחה בוואטסאפ</a>
     </div>
   </div>`;
 
 const daysLeft = (c) => {
   if (!c.end_date) return '';
   const d = Math.ceil((new Date(`${c.end_date}T23:59:59`) - Date.now()) / 86400000);
-  return d >= 0 ? `<div><b>${d}</b><span>ימים ליעד</span></div>` : '';
+  return d >= 0 ? `<div class="stat">${I.clock}<b>${d}</b><span>ימים ליעד</span></div>` : '';
 };
 
 const bar = (done, taken, total) => `<div class="bar"><span class="tk" style="width:${pct(taken, total)}%"></span><span class="dn" style="width:${pct(done, total)}%"></span></div>`;
@@ -36,28 +50,48 @@ function cellLabel(key, k) {
 }
 
 // ---------------- דף הבית ----------------
+const BOOK_ART = `<svg class="art" viewBox="0 0 260 190" aria-hidden="true">
+  <g stroke="#f3d68b" stroke-width="2.4" stroke-linecap="round" opacity=".75">
+    <path d="M130 70V14"/><path d="M130 70L92 22"/><path d="M130 70l38-48"/><path d="M130 70L62 42"/><path d="M130 70l68-28"/>
+  </g>
+  <circle cx="130" cy="72" r="34" fill="#f8e3a6" opacity=".25"/>
+  <path d="M130 172c-30-17-68-19-104-10V70c36-9 74-7 104 10z" fill="#fffdf7"/>
+  <path d="M130 172c30-17 68-19 104-10V70c-36-9-74-7-104 10z" fill="#fff"/>
+  <path d="M130 80v92" stroke="#d9b45e" stroke-width="2.5"/>
+  <g stroke="#9bb7e0" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M44 94c22-5 45-4 70 5"/><path d="M44 108c22-5 45-4 70 5"/><path d="M44 122c22-5 45-4 70 5"/><path d="M44 136c22-5 45-4 60 2"/>
+    <path d="M146 99c25-9 48-10 70-5"/><path d="M146 113c25-9 48-10 70-5"/><path d="M146 127c25-9 48-10 70-5"/><path d="M156 140c20-6 40-7 60-2"/>
+  </g>
+</svg>`;
+
 export function home(campaigns) {
   const cards = campaigns.map((c) => {
     const U = perBook(c.scheme); const goal = c.goal_books * U;
     return `<a class="camp" href="#/c/${esc(c.slug)}">
-      <div class="camp-ded">${esc(c.dedication_type)} ${esc(c.names)}</div>
+      <div class="camp-ded">${I.heart}${esc(c.dedication_type)} ${esc(c.names)}</div>
       <h3>${esc(c.title)}</h3>
       ${bar(c.done_units, c.next_unit, goal)}
-      <div class="meta"><span>${fmtBooks(c.done_units, U)} מתוך ${c.goal_books} ספרים נאמרו</span><span>${c.people} משתתפים</span></div>
+      <div class="meta"><span>${c.done_units < U ? `<b>${c.done_units}</b> ${esc(scheme(c.scheme).many)} נאמרו · יעד ${c.goal_books} ספרים` : `<b>${fmtBooks(c.done_units, U)}</b> מתוך ${c.goal_books} ספרים`}</span><span>${I.people}${c.people} משתתפים</span></div>
     </a>`;
   }).join('');
   return `
-  <section class="band intro">
+  <section class="sky home-hero">
     <div class="wrap hero">
       <div>
+        <p class="eyebrow">${I.star} יחד, פרק אחר פרק</p>
         <h1>מסיימים ספרי תהילים, יחד</h1>
-        <p class="lead">פותחים גיוס לרפואה, להצלחה או לעילוי נשמה. שגרירים לוקחים ספר, יום או פרק ומחלקים אותו בין חבריהם, וכל אחד קורא את חלקו כאן באתר, עם ניקוד מלא.</p>
+        <p class="lead">פותחים גיוס לרפואה, להצלחה או לעילוי נשמה. שגרירים מחלקים בין החברים, וכל אחד קורא את החלק שלו כאן באתר, עם ניקוד מלא.</p>
         <a class="btn gold big" href="#/new">פתיחת גיוס תהילים</a>
       </div>
+      ${BOOK_ART}
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap">
       <ol class="steps">
-        <li><b>פותחים גיוס</b><span>בוחרים הקדשה, שם, יעד ושיטת חלוקה.</span></li>
-        <li><b>שגרירים מצטרפים</b><span>כל שגריר לוקח חלק ומקבל דף וקישור משלו.</span></li>
-        <li><b>קוראים ומסמנים</b><span>כל פרק שנאמר נספר, וכל ספר שנסגר נחגג.</span></li>
+        <li><span class="sic">${I.flag}</span><b>פותחים גיוס</b><span>בוחרים הקדשה, שם, יעד ושיטת חלוקה.</span></li>
+        <li><span class="sic">${I.people}</span><b>שגרירים מצטרפים</b><span>כל שגריר לוקח חלק ומקבל דף וקישור משלו.</span></li>
+        <li><span class="sic">${I.book}</span><b>קוראים ומסמנים</b><span>כל פרק שנאמר נספר, וכל ספר שנסגר נחגג.</span></li>
       </ol>
     </div>
   </section>
@@ -69,43 +103,85 @@ export function home(campaigns) {
   </section>`;
 }
 
-// ---------------- פתיחת גיוס ----------------
-export function newCampaign(err = '', v = {}) {
+// ---------------- פתיחת גיוס ועריכה ----------------
+function detailFields(v) {
   const ded = DEDICATIONS.map((d) => `<option ${v.dedication_type === d ? 'selected' : ''}>${d}</option>`).join('');
+  return `
+      <div class="row2">
+        <label>מטרה<select name="dedication_type">${ded}</select></label>
+        <label class="grow">שם (ושם האם)<input name="names" required maxlength="200" value="${esc(v.names)}" placeholder="פלוני בן פלונית"></label>
+      </div>
+      <label>כותרת הגיוס<input name="title" required maxlength="100" value="${esc(v.title)}" placeholder="למשל: מאה ספרי תהילים לרפואה שלמה"></label>`;
+}
+function goalFields(v) {
+  return `
+      <div class="row2">
+        <label>יעד: כמה ספרים שלמים?<input name="goal_books" type="number" inputmode="numeric" min="1" max="1000" required value="${esc(v.goal_books || 10)}"></label>
+        <label>תאריך יעד (לא חובה)<input name="end_date" type="date" value="${esc(v.end_date)}"></label>
+      </div>
+      <label>כמה מילים (לא חובה)<textarea name="description" rows="3" maxlength="2000">${esc(v.description)}</textarea></label>`;
+}
+
+export function newCampaign(err = '', v = {}) {
   const sch = ['chapters', 'month', 'week', 'books'].map((k) => {
     const s = scheme(k);
     const checked = (v.scheme || 'chapters') === k;
     return `<label class="opt"><input type="radio" name="scheme" value="${k}" ${checked ? 'checked' : ''}><span><b>${s.title}</b><small>${s.hint}</small></span></label>`;
   }).join('');
   return `
-  <section class="band"><div class="page narrow">
-    <h1 class="t">פתיחת גיוס תהילים</h1>
+  <section class="sky slim"><div class="wrap"><h1>פתיחת גיוס תהילים</h1><p class="lead">כמה פרטים, ואפשר להתחיל לשתף.</p></div></section>
+  <section class="band lift"><div class="panel narrow">
     ${err ? `<p class="error">${esc(err)}</p>` : ''}
     <form class="form" data-action="new">
-      <div class="row2">
-        <label>מטרה<select name="dedication_type">${ded}</select></label>
-        <label class="grow">שם (ושם האם)<input name="names" required maxlength="200" value="${esc(v.names)}" placeholder="פלוני בן פלונית"></label>
-      </div>
-      <label>כותרת הגיוס<input name="title" required maxlength="100" value="${esc(v.title)}" placeholder="למשל: מאה ספרי תהילים לרפואה שלמה"></label>
+      ${detailFields(v)}
       <fieldset><legend>איך מחלקים?</legend><div class="opts">${sch}</div></fieldset>
-      <div class="row2">
-        <label>יעד: כמה ספרים שלמים?<input name="goal_books" type="number" inputmode="numeric" min="1" max="1000" required value="${esc(v.goal_books || 10)}"></label>
-        <label>תאריך יעד (לא חובה)<input name="end_date" type="date" value="${esc(v.end_date)}"></label>
-      </div>
-      <label>כמה מילים (לא חובה)<textarea name="description" rows="3" maxlength="2000">${esc(v.description)}</textarea></label>
+      ${goalFields(v)}
       <button class="btn gold big">פתיחת הגיוס</button>
     </form>
   </div></section>`;
 }
 
-export function created(c, base) {
+const adminBox = (c, base, key) => {
+  const link = `${base}/m/${c.slug}.${key}`;
+  return `<div class="admin-box">
+    <h3>${I.edit} קישור הניהול שלכם</h3>
+    <p>דרך הקישור הזה אפשר לערוך את השם, הכותרת והיעד. <b>שמרו אותו ואל תשתפו אותו.</b> מי שמחזיק בו יכול לערוך את הגיוס.</p>
+    <div class="linkbox"><code>${esc(link)}</code></div>
+    <div class="row">
+      <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`קישור הניהול של הגיוס "${c.title}" (לא לשתף):\n${link}`)}">שליחה לעצמי בוואטסאפ</a>
+      <button class="btn line sm" data-copy="${esc(link)}">העתקה</button>
+    </div>
+  </div>`;
+};
+
+export function created(c, base, key) {
   const link = `${base}/c/${c.slug}`;
   return `${dedBar(c)}
-  <section class="band"><div class="page narrow center">
-    <h1 class="t">הגיוס נפתח בשעה טובה</h1>
-    <p>שלחו את הקישור לשגרירים ולחברים. בדף הגיוס כל אחד יכול להיות שגריר או לקחת חלק בעצמו.</p>
+  <section class="sky slim center"><div class="wrap"><p class="eyebrow">${I.star} בשעה טובה</p><h1>הגיוס נפתח</h1>
+    <p class="lead">שלחו את הקישור לשגרירים ולחברים. בדף הגיוס כל אחד יכול להיות שגריר או לקחת חלק בעצמו.</p></div></section>
+  <section class="band lift"><div class="panel narrow">
+    <h2 class="h">${I.share} קישור לשיתוף</h2>
     ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
-    <p><a class="btn big" href="#/c/${esc(c.slug)}">לדף הגיוס</a></p>
+    ${key ? adminBox(c, base, key) : ''}
+    <p class="center" style="margin-top:22px"><a class="btn big" href="#/c/${esc(c.slug)}">לדף הגיוס</a></p>
+  </div></section>`;
+}
+
+export function editPage(c, key, base, err = '', v = c) {
+  return `${dedBar(c)}
+  <section class="sky slim"><div class="wrap"><p class="eyebrow">${I.edit} ניהול הגיוס</p><h1>${esc(c.title)}</h1></div></section>
+  <section class="band lift"><div class="panel narrow">
+    ${err ? `<p class="error">${esc(err)}</p>` : ''}
+    <form class="form" data-action="edit:${esc(c.slug)}.${esc(key)}">
+      ${detailFields(v)}
+      ${goalFields(v)}
+      <p class="muted small">שיטת החלוקה (${esc(scheme(c.scheme).title)}) נשארת קבועה, כי כבר חולקו לפיה חלקים.</p>
+      <div class="row">
+        <button class="btn gold big">שמירת השינויים</button>
+        <a class="btn line" href="#/c/${esc(c.slug)}">חזרה בלי לשמור</a>
+      </div>
+    </form>
+    ${adminBox(c, base, key)}
   </div></section>`;
 }
 
@@ -121,10 +197,10 @@ function bookGrid(c, book, stateOf) {
   return `<div class="grid" style="--cols:${gridCols(U)}" data-u="${U}">${cells}</div>`;
 }
 
-const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>נלקח</span><span><i></i>פנוי</span></div>`;
+const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div>`;
 
 // ---------------- דף גיוס ----------------
-export function campaignPage({ c, recent, base, flash, book }) {
+export function campaignPage({ c, recent, base, flash, book, adminKey }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
   const books = Math.max(1, Math.ceil(c.next_unit / U));
@@ -153,29 +229,29 @@ export function campaignPage({ c, recent, base, flash, book }) {
 
   return `${dedBar(c)}
   ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
-  <section class="band">
+  <section class="sky">
     <div class="wrap hero">
       <div>
+        ${adminKey ? `<a class="owner" href="#/m/${esc(c.slug)}.${esc(adminKey)}">${I.edit} עריכת הגיוס</a>` : ''}
         <h1>${esc(c.title)}</h1>
         ${c.description ? `<p class="lead">${esc(c.description).replace(/\n/g, '<br>')}</p>` : ''}
-        <div class="goal">${bar(c.done_units, c.next_unit, goal)}
-          <small>${pct(c.done_units, goal)}% מהיעד · ${s.title}</small></div>
+        <div class="goal"><div class="goal-top"><b>${pct(c.done_units, goal)}%</b><span>מהיעד: ${c.goal_books} ספרים · ${s.title}</span></div>
+          ${bar(c.done_units, c.next_unit, goal)}</div>
         <div class="nums">
-          <div><b>${fmtBooks(c.done_units, U)}</b><span>ספרים נאמרו מתוך ${c.goal_books}</span></div>
-          <div><b>${fmtBooks(c.next_unit, U)}</b><span>ספרים חולקו</span></div>
-          <div><b>${c.people}</b><span>קוראים</span></div>
-          <div><b>${c.ambassadors_count}</b><span>שגרירים</span></div>
+          ${c.done_units < U ? `<div class="stat">${I.book}<b>${c.done_units}</b><span>${s.many} נאמרו</span></div>` : `<div class="stat">${I.book}<b>${fmtBooks(c.done_units, U)}</b><span>ספרים נאמרו</span></div>`}
+          <div class="stat">${I.people}<b>${c.people}</b><span>קוראים</span></div>
+          <div class="stat">${I.star}<b>${c.ambassadors_count}</b><span>שגרירים</span></div>
           ${daysLeft(c)}
         </div>
-        <div class="row">
-          <a class="btn gold" href="#amb-form" data-scroll>אני רוצה להיות שגריר</a>
-          <a class="btn line" href="#take" data-scroll>לקחת חלק בעצמי</a>
+        <div class="row cta">
+          <a class="btn gold" href="#take" data-scroll>לקחת חלק</a>
+          <a class="btn glass" href="#amb-form" data-scroll>להיות שגריר</a>
         </div>
       </div>
       <div class="arch">
         <div class="crown">
           ${cur > 1 ? `<a class="nav" href="#/c/${esc(c.slug)}/b/${cur - 1}" aria-label="הספר הקודם">›</a>` : '<span class="nav"></span>'}
-          <span>ספר מס׳ ${cur}</span>
+          <span>ספר מס׳ ${cur}${books > 1 ? ` מתוך ${books}` : ''}</span>
           ${cur < books ? `<a class="nav" href="#/c/${esc(c.slug)}/b/${cur + 1}" aria-label="הספר הבא">‹</a>` : '<span class="nav"></span>'}
         </div>
         ${bookGrid(c, cur, stateOf)}
@@ -187,11 +263,13 @@ export function campaignPage({ c, recent, base, flash, book }) {
   <section class="band tint">
     <div class="wrap two">
       <div class="card" id="take">
+        <span class="sic">${I.book}</span>
         <h2>לקחת חלק בעצמי</h2>
         <p class="muted">מקבלים את החלק הפנוי הבא וקוראים אותו כאן באתר.</p>
         ${takeForm(`take:${c.slug}:${OPEN}`, s)}
       </div>
       <div class="card" id="amb-form">
+        <span class="sic gold">${I.people}</span>
         <h2>להיות שגריר</h2>
         <p class="muted">לוקחים חלק מהגיוס ומקבלים דף וקישור משלכם. החברים שלכם לוקחים ממנו, ומה שלא נלקח נשאר עליכם.</p>
         <form class="form" data-action="amb:${esc(c.slug)}">
@@ -213,7 +291,7 @@ export function campaignPage({ c, recent, base, flash, book }) {
       <div>
         <h2 class="sec">הצטרפו לאחרונה</h2>
         ${recentRows ? `<ul class="recent">${recentRows}</ul>` : '<p class="muted">עדיין אין קוראים.</p>'}
-        <h2 class="sec" style="margin-top:28px">שיתוף הגיוס</h2>
+        <h2 class="sec" style="margin-top:28px">${I.share} שיתוף הגיוס</h2>
         ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
       </div>
     </div>
@@ -255,19 +333,20 @@ export function holderPage({ c, h, base, flash }) {
 
   return `${dedBar(c)}
   ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
-  <section class="band">
+  <section class="sky">
     <div class="wrap hero">
       <div>
         <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a></p>
         <h1>${esc(h.name)}</h1>
         <p class="lead">${h.kind === 'amb' ? `לקח/ה ${esc(amountLabel(c.scheme, h.size))}` : 'המאגר הכללי של הגיוס'}${h.message ? `<br>${esc(h.message)}` : ''}</p>
-        <div class="goal">${bar(done, done + taken, units.length)}<small>${pct(done, units.length)}% נאמר</small></div>
+        <div class="goal"><div class="goal-top"><b>${pct(done, units.length)}%</b><span>נאמר</span></div>${bar(done, done + taken, units.length)}</div>
         <div class="nums">
-          <div><b>${done}</b><span>${s.many} נאמרו</span></div>
-          <div><b>${taken}</b><span>בקריאה עכשיו</span></div>
-          <div><b>${free}</b><span>עוד פנויים</span></div>
-          <div><b>${h.people}</b><span>קוראים</span></div>
+          <div class="stat">${I.book}<b>${done}</b><span>${s.many} נאמרו</span></div>
+          <div class="stat">${I.clock}<b>${taken}</b><span>בקריאה עכשיו</span></div>
+          <div class="stat">${I.star}<b>${free}</b><span>עוד פנויים</span></div>
+          <div class="stat">${I.people}<b>${h.people}</b><span>קוראים</span></div>
         </div>
+        ${free > 0 ? '<div class="row cta"><a class="btn gold" href="#take" data-scroll>לקחת חלק</a></div>' : ''}
       </div>
       <div class="arch">
         <div class="crown"><span class="nav"></span><span>החלק של ${esc(h.name)}</span><span class="nav"></span></div>
@@ -279,11 +358,13 @@ export function holderPage({ c, h, base, flash }) {
   <section class="band tint">
     <div class="wrap two">
       <div class="card" id="take">
+        <span class="sic">${I.book}</span>
         <h2>לקחת חלק מ${esc(h.name)}</h2>
         ${free > 0 ? takeForm(`take:${c.slug}:${h.id}`, s)
           : `<p>כל החלק של ${esc(h.name)} כבר חולק. אפשר <a href="#/c/${esc(c.slug)}">לקחת חלק מהגיוס הכללי</a>.</p>`}
       </div>
       <div class="card">
+        <span class="sic gold">${I.share}</span>
         <h2>שיתוף הדף</h2>
         <p class="muted">כל מי שנכנס בקישור הזה לוקח מהחלק של ${esc(h.name)}.</p>
         ${shareBox(link, `${c.dedication_type} ${c.names}. קחו חלק בתהילים שלקחתי על עצמי:`)}
@@ -307,10 +388,11 @@ export function minePage({ token, name, c, holder, units }, base) {
   }).join('');
   const left = units.filter((x) => x.s === 'mine' || x.s === 'reclaim').length;
   return `${dedBar(c)}
-  <section class="band"><div class="page narrow">
+  <section class="sky slim"><div class="wrap">
     <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a>${holder.kind === 'amb' ? ` · דרך ${esc(holder.name)}` : ''}</p>
-    <h1 class="t">${esc(name)}, תודה שהצטרפת</h1>
-    <p>${left ? 'אלה החלקים שלך. לחיצה על "לקריאה" פותחת את הטקסט, ובסופו מסמנים שסיימת.' : 'כל החלקים שלך נאמרו. תזכו למצוות!'}</p>
+    <h1>${esc(name)}, תודה שהצטרפת</h1></div></section>
+  <section class="band lift"><div class="panel narrow">
+    <p class="intro">${left ? 'אלה החלקים שלך. לחיצה על "לקריאה" פותחת את הטקסט, ובסופו מסמנים שסיימת.' : 'כל החלקים שלך נאמרו. תזכו למצוות!'}</p>
     <ul class="units">${rows}</ul>
     <p class="muted small">חלק שלא סומן תוך 24 שעות חוזר למאגר, כדי שהספר ייסגר.</p>
     <div class="linkbox small">שמרו את הקישור לעמוד הזה: <code>${esc(link)}</code> <button class="btn line sm" data-copy="${esc(link)}">העתקה</button></div>
@@ -357,8 +439,8 @@ export function readPage({ cm, u, text, fs }) {
   </article></section>`;
 }
 
-export const notFound = () => `<section class="band"><div class="page narrow center"><h1 class="t">העמוד לא נמצא</h1><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
+export const notFound = () => `<section class="band"><div class="panel narrow center"><h1 class="t">העמוד לא נמצא</h1><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
 export const loading = () => `<p class="loading">טוען…</p>`;
-export const errorPage = (msg) => `<section class="band"><div class="page narrow center"><h1 class="t">משהו השתבש</h1><p>${esc(msg)}</p><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
+export const errorPage = (msg) => `<section class="band"><div class="panel narrow center"><h1 class="t">משהו השתבש</h1><p>${esc(msg)}</p><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
 
 export { MAX_AMB_BOOKS };

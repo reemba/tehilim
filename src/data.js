@@ -8,7 +8,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
-  query, orderBy, limit, runTransaction, increment, serverTimestamp, setDoc,
+  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
 import { perBook, MAX_AMB_BOOKS } from './units.js';
@@ -77,15 +77,42 @@ export async function recentJoins(slug) {
 }
 
 // ---------- יצירה ----------
+// מי שפותח גיוס מקבל מפתח ניהול סודי. המפתח נשמר במסמך שאי אפשר לקרוא (private/key),
+// וכללי האבטחה בודקים אותו בכל עריכה.
+const ADMIN_KEY = (slug) => `tehillim-admin:${slug}`;
+export const savedAdminKey = (slug) => { try { return localStorage.getItem(ADMIN_KEY(slug)); } catch { return null; } };
+export const rememberAdminKey = (slug, key) => { try { localStorage.setItem(ADMIN_KEY(slug), key); } catch { /* אין אחסון */ } };
+
 export async function createCampaign(f) {
   const slug = rid(7);
-  await setDoc(campRef(slug), {
+  const key = rid(16);
+  const b = writeBatch(db);
+  b.set(campRef(slug), {
     title: f.title, dedication_type: f.dedication_type, names: f.names, description: f.description,
     goal_books: f.goal_books, end_date: f.end_date, scheme: f.scheme,
     next_unit: 0, done_units: 0, people: 0, ambassadors_count: 0, dmap: {}, hs: {},
     created_at: serverTimestamp(),
   });
+  b.set(doc(campRef(slug), 'private', 'key'), { k: key, created_at: serverTimestamp() });
+  await b.commit();
+  rememberAdminKey(slug, key);
   return slug;
+}
+
+export const EDITABLE = ['title', 'dedication_type', 'names', 'description', 'goal_books', 'end_date'];
+
+// עריכת פרטי הגיוס. באותה פעולה נכתב "ניסיון" עם המפתח, והכללים משווים אותו למפתח השמור.
+export async function updateCampaign(slug, key, fields) {
+  const b = writeBatch(db);
+  b.set(doc(campRef(slug), 'private', 'attempt'), { k: key, t: serverTimestamp() });
+  b.update(campRef(slug), Object.fromEntries(EDITABLE.map((k) => [k, fields[k]])));
+  try {
+    await b.commit();
+  } catch (e) {
+    if (e.code === 'permission-denied') throw new UserError('השמירה נדחתה. ודאו שנכנסתם מקישור הניהול המלא.');
+    throw e;
+  }
+  rememberAdminKey(slug, key);
 }
 
 const newHolder = (kind, name, message, ranges, size) => ({

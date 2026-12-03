@@ -45,16 +45,46 @@ service cloud.firestore {
         && request.resource.data.hs == {}
         && request.resource.data.created_at == request.time;
 
-      allow update: if changedOnly(['next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs'])
+      // עריכה ע"י מי שפתח את הגיוס: באותה פעולה נכתב private/attempt עם מפתח הניהול,
+      // והוא חייב להיות זהה למפתח השמור ולהיכתב באותו רגע בדיוק (כדי שאי אפשר יהיה להשתמש בניסיון ישן)
+      function keyDoc() { return /databases/$(database)/documents/campaigns/$(c)/private/key; }
+      function adminEdit() {
+        let a = getAfter(/databases/$(database)/documents/campaigns/$(c)/private/attempt);
+        let d = request.resource.data;
+        return a != null && a.data.t == request.time && a.data.k == get(keyDoc()).data.k
+          && changedOnly(['title', 'dedication_type', 'names', 'description', 'goal_books', 'end_date'])
+          && str(d.title, 100) && str(d.dedication_type, 40) && str(d.names, 200)
+          && optStr(d.description, 2000) && inRange(d.goal_books, 1, 1000) && optStr(d.end_date, 10);
+      }
+
+      allow update: if counters() || adminEdit();
+
+      function counters() { return changedOnly(['next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs'])
         && inRange(delta('next_unit'), 0, 3000)
         && inRange(delta('done_units'), 0, 150)
         && request.resource.data.done_units <= request.resource.data.next_unit
         && inRange(delta('people'), 0, 1)
         && inRange(delta('ambassadors_count'), 0, 1)
         && request.resource.data.dmap.diff(resource.data.dmap).affectedKeys().size() <= 10
-        && request.resource.data.hs.diff(resource.data.hs).affectedKeys().size() <= 2;
+        && request.resource.data.hs.diff(resource.data.hs).affectedKeys().size() <= 2; }
 
       allow delete: if false;
+
+      // מפתח הניהול: נוצר רק יחד עם הגיוס עצמו, ואף אחד לא יכול לקרוא אותו
+      match /private/{d} {
+        allow read: if false;
+        allow create: if d == 'key'
+          && !exists(/databases/$(database)/documents/campaigns/$(c))
+          && existsAfter(/databases/$(database)/documents/campaigns/$(c))
+          && request.resource.data.keys().hasOnly(['k', 'created_at'])
+          && request.resource.data.k is string && request.resource.data.k.size() >= 16
+          && request.resource.data.created_at == request.time;
+        allow create, update: if d == 'attempt'
+          && request.resource.data.keys().hasOnly(['k', 't'])
+          && request.resource.data.t == request.time
+          && request.resource.data.k == get(/databases/$(database)/documents/campaigns/$(c)/private/key).data.k;
+        allow delete: if false;
+      }
 
       // שגרירים והמאגר הכללי
       match /holders/{h} {
