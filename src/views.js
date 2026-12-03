@@ -581,7 +581,7 @@ function takeForm(action, s, max) {
 }
 
 // ---------------- דף שגריר ----------------
-export function holderPage({ c, h, base, flash, manage }) {
+export function holderPage({ c, h, base, flash, supporters = [], mine }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const now = Date.now();
   const units = [...holderUnits(h)];
@@ -589,7 +589,11 @@ export function holderPage({ c, h, base, flash, manage }) {
   const done = units.filter((u) => st[u] === 'done').length;
   const taken = units.filter((u) => st[u] === 'taken').length;
   const free = units.length - done - taken;
+  const size = units.length;
   const link = `${base}/c/${c.slug}/a/${h.id}`;
+  const amb = h.kind === 'amb';
+  const r = size ? (done / size) * 100 : 0;
+  const fc = forecast(c, h, done, taken, free, supporters);
 
   const byBook = {};
   for (const u of units) (byBook[Math.floor(u / U) + 1] ||= []).push(u);
@@ -597,11 +601,17 @@ export function holderPage({ c, h, base, flash, manage }) {
     <div class="mini">
       <div class="mini-t">ספר מס׳ ${b}</div>
       <div class="grid small" style="--cols:${Math.min(gridCols(U), us.length)}">${us.map((u) => {
-        const k = u % U; const info = unitInfo(c.scheme, u);
+        const k = u % U;
         const status = st[u] === 'done' ? { st: 'done' } : st[u] === 'taken' ? { st: 'taken' } : { st: 'free', h: h.id };
         return cellHtml(c, u, c.scheme === 'chapters' ? hebNum(k + 1).replace(/["']/g, '') : cellLabel(c.scheme, k), status);
       }).join('')}</div>
     </div>`).join('');
+
+  const goalAll = c.goal_books * U;
+  const sup = supporters.slice(0, 40).map((x) => `<li class="${x.state}">
+      <span class="av" aria-hidden="true">${esc([...x.name][0] || '·')}</span>
+      <span class="grow"><b>${esc(x.name)}</b><small>לקח/ה ${esc(amountLabel(c.scheme, x.units.length))} · ${esc(agoTxt(x.joined))}</small></span>
+      <span class="sup-st">${x.state === 'done' ? '✓ סיים/ה' : `${x.done}/${x.units.length}`}</span></li>`).join('');
 
   return `${dedBar(c)}
   ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
@@ -609,17 +619,26 @@ export function holderPage({ c, h, base, flash, manage }) {
     <div class="wrap hero">
       <div>
         <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a></p>
-        ${manage && h.kind === 'amb' ? `<a class="owner" href="#/c/${esc(c.slug)}/a/${esc(h.id)}/m">${I.people} דף הניהול שלי: מי לקח ממני</a>` : ''}
-        <h1>${esc(h.name)}</h1>
-        <p class="lead">${h.kind === 'amb' ? `לקח/ה ${esc(amountLabel(c.scheme, h.size))}` : 'המאגר הכללי של הגיוס'}${h.message ? `<br>${esc(h.message)}` : ''}</p>
-        <div class="goal"><div class="goal-top"><b>${pct(done, units.length)}%</b><span>נאמר</span></div>${bar(done, done + taken, units.length)}</div>
-        <div class="nums">
-          <div class="stat">${I.book}<b>${done}</b><span>${s.many} נאמרו</span></div>
-          <div class="stat">${I.clock}<b>${taken}</b><span>בקריאה עכשיו</span></div>
-          <div class="stat">${I.star}<b>${free}</b><span>עוד פנויים</span></div>
-          <div class="stat">${I.people}<b>${h.people}</b><span>קוראים</span></div>
+        <div class="amb-head">
+          <span class="amb-av" aria-hidden="true">${esc([...h.name][0] || '·')}</span>
+          <div><span class="amb-role">${amb ? `${I.star} שגריר/ה בגיוס` : 'המאגר הכללי'}</span><h1>${esc(h.name)}</h1></div>
         </div>
-        ${free > 0 ? '<div class="row cta"><a class="btn gold big" href="#take" data-scroll>לקחת פרק</a></div>' : ''}
+        ${h.message ? `<p class="amb-msg">״${esc(h.message)}״</p>` : ''}
+        <div class="prog" data-prog>
+          ${ring(r)}
+          <div class="prog-t">
+            <p class="enc">${esc(ambEncourage(r, done, taken))}</p>
+            <p class="prog-n"><b>${done}</b> מתוך <b>${size}</b> ${esc(s.many)} נאמרו${amb && goalAll ? ` · ${Math.round((size / goalAll) * 100) || '<1'}% מהיעד של כל הגיוס` : ''}</p>
+            ${free ? `<p class="ms">${I.flag} עוד ${free === 1 ? `${s.one} אחד פנוי` : `${free} ${s.many} פנויים`}${fc.readers ? ` · בערך ${fc.readers} קוראים נוספים יסגרו את החלק` : ''}</p>` : ''}
+            <p class="cd${fc.warn ? ' urgent' : ''}">${I.clock}<span>${fc.html}</span></p>
+          </div>
+        </div>
+        <div class="nums">
+          <div class="stat">${I.people}<b>${h.people}</b><span>הצטרפו דרך ${amb ? 'השגריר' : 'הגיוס'}</span></div>
+          <div class="stat">${I.book}<b>${taken}</b><span>בקריאה עכשיו</span></div>
+          <div class="stat">${I.star}<b>${free}</b><span>עוד פנויים</span></div>
+        </div>
+        ${free > 0 ? `<div class="row cta"><a class="btn gold big" href="#take" data-scroll>${I.book} לקחת פרק מ${esc(h.name)}</a></div>` : ''}
       </div>
       <div class="arch">
         <div class="crown"><span class="nav"></span><span>החלק של ${esc(h.name)}</span><span class="nav"></span></div>
@@ -628,6 +647,11 @@ export function holderPage({ c, h, base, flash, manage }) {
       </div>
     </div>
   </section>
+  ${mine && amb ? `<section class="band"><div class="wrap"><div class="mine-amb">
+    <h2 class="h">${I.heart} זה הדף שלך</h2>
+    <p>שלחו את הקישור לחברים ולקבוצות. כל מי שנכנס דרכו לוקח מהחלק שלך, ויופיע כאן ברשימת המצטרפים.</p>
+    ${shareBox(link, `${c.dedication_type} ${c.names}. לקחתי על עצמי ${amountLabel(c.scheme, size)} תהילים, עזרו לי להשלים:`)}
+  </div></div></section>` : ''}
   <section class="band tint">
     <div class="wrap two">
       <div class="card" id="take">
@@ -637,13 +661,61 @@ export function holderPage({ c, h, base, flash, manage }) {
           : `<p>כל החלק של ${esc(h.name)} כבר חולק. אפשר <a href="#/c/${esc(c.slug)}">לקחת חלק מהגיוס הכללי</a>.</p>`}
       </div>
       <div class="card">
-        <span class="sic gold">${I.share}</span>
-        <h2>שיתוף הדף</h2>
-        <p class="muted">כל מי שנכנס בקישור הזה לוקח מהחלק של ${esc(h.name)}.</p>
-        ${shareBox(link, `${c.dedication_type} ${c.names}. קחו חלק בתהילים שלקחתי על עצמי:`)}
+        <span class="sic gold">${I.people}</span>
+        <h2>הצטרפו דרך ${esc(h.name)}${supporters.length ? ` <small class="muted">(${supporters.length})</small>` : ''}</h2>
+        ${sup ? `<ul class="sups">${sup}</ul>` : '<p class="muted">עדיין אף אחד. היו הראשונים!</p>'}
+        ${mine && amb ? '' : `<h3 class="h" style="margin-top:18px">${I.share} שיתוף הדף</h3>${shareBox(link, `${c.dedication_type} ${c.names}. קחו חלק בתהילים מהחלק של ${h.name}:`)}`}
       </div>
     </div>
   </section>${free > 0 ? stickyCta() : ''}${pickSheet(c)}`;
+}
+
+const agoTxt = (t) => {
+  if (!t) return '';
+  const m = Math.max(0, Date.now() - t) / 60000;
+  if (m < 2) return 'עכשיו';
+  if (m < 60) return `לפני ${Math.floor(m)} דקות`;
+  const hh = m / 60;
+  if (hh < 24) return Math.floor(hh) === 1 ? 'לפני שעה' : `לפני ${Math.floor(hh)} שעות`;
+  const d = Math.floor(hh / 24);
+  return d === 1 ? 'אתמול' : `לפני ${d} ימים`;
+};
+
+function ambEncourage(r, done, taken) {
+  if (r >= 100) return 'החלק הושלם! תזכו למצוות 🙏';
+  if (done === 0) return taken ? 'הקוראים כבר באמצע, עוד רגע זה מתחיל לזוז' : 'בואו נפתח! מי ראשון?';
+  if (r < 25) return 'יצאנו לדרך! כל פרק מקרב';
+  if (r < 50) return 'צוברים תאוצה 💪';
+  if (r < 75) return 'עברנו את החצי!';
+  if (r < 90) return 'כמעט שם!';
+  return 'ממש לפני הסוף! מי סוגר?';
+}
+
+// הצפי: בקצב הנוכחי מתי החלק ייסגר, ומה צריך כדי להספיק עד תאריך היעד
+function forecast(c, h, done, taken, free, supporters) {
+  const s = scheme(c.scheme);
+  const size = done + taken + free;
+  const remain = size - done;
+  const per = supporters.length ? Math.max(1, Math.round(supporters.reduce((a, x) => a + x.units.length, 0) / supporters.length)) : (s.readerCounts?.[1] || 3);
+  const readers = free ? Math.ceil(free / per) : 0;
+  if (!remain) return { html: '<b>החלק הושלם</b> · תודה לכל הקוראים', readers: 0 };
+  const day = 86400000;
+  const start = h.created_at?.toMillis ? h.created_at.toMillis() : Date.now();
+  const days = Math.max(1, (Date.now() - start) / day); // לפחות יום, כדי שהצפי לא יקפוץ בשעות הראשונות
+  const cd = countdown(c);
+  const endLeft = cd && !cd.ended ? Math.max(1, Math.ceil((new Date(`${c.end_date}T23:59:59`) - Date.now()) / day)) : 0;
+  const need = endLeft ? Math.ceil(remain / endLeft) : 0;
+  const needTxt = need ? `כדי להספיק עד תאריך היעד: כ־${need === 1 ? `${s.one} אחד` : `${need} ${s.many}`} ביום` : '';
+  if (!done) return { html: `<b>הצפי יופיע אחרי ה${s.one} הראשון שיסומן</b>${needTxt ? ` · ${esc(needTxt)}` : ''}`, readers, warn: false };
+  const rate = done / days;
+  const eta = Date.now() + (remain / rate) * day;
+  const etaTxt = (remain / rate) < 1 ? 'עוד היום' : (remain / rate) < 2 ? 'מחר' : new Date(eta).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
+  const rateTxt = rate >= 1 ? `כ־${Math.round(rate)} ${s.many} ביום` : `כ־${Math.max(1, Math.round(rate * 7))} ${s.many} בשבוע`;
+  if (endLeft) {
+    const ok = eta <= new Date(`${c.end_date}T23:59:59`).getTime();
+    return { html: `<b>בקצב הנוכחי (${esc(rateTxt)}) החלק ייסגר ${(remain / rate) < 2 ? '' : 'ב'}${esc(etaTxt)}</b> · ${ok ? '✓ לפני תאריך היעד' : esc(needTxt)}`, readers, warn: !ok };
+  }
+  return { html: `<b>בקצב הנוכחי (${esc(rateTxt)}) החלק ייסגר ${(remain / rate) < 2 ? '' : 'ב'}${esc(etaTxt)}</b>${(remain / rate) > 30 ? ' · עוד קצת קוראים יקצרו את הדרך' : ''}`, readers };
 }
 
 // ---------------- העמוד האישי ----------------
@@ -804,21 +876,25 @@ const ago = (t) => {
   return d === 1 ? 'אתמול' : `לפני ${d} ימים`;
 };
 
-function weekChart(readers) {
+function weekChart(readers, stats) {
   const day = 86400000;
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const days = Array.from({ length: 7 }, (_, i) => {
     const from = start.getTime() - (6 - i) * day;
     const n = readers.filter((r) => r.joined >= from && r.joined < from + day).length;
-    const label = i === 6 ? 'היום' : new Date(from).toLocaleDateString('he-IL', { weekday: 'short' }).replace(/^יום /, '');
-    return { n, label };
+    const dt = new Date(from);
+    const vk = `d${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}`;
+    const vis = Math.max(stats?.[vk] || 0, n);
+    const label = i === 6 ? 'היום' : dt.toLocaleDateString('he-IL', { weekday: 'short' }).replace(/^יום /, '');
+    return { n, vis, label };
   });
-  const max = Math.max(1, ...days.map((d) => d.n));
-  return `<div class="wk" role="img" aria-label="הצטרפויות בשבוע האחרון">${days.map((d) =>
-    `<div class="wk-c"><b>${d.n || ''}</b><i style="height:${Math.round((d.n / max) * 100)}%"></i><span>${esc(d.label)}</span></div>`).join('')}</div>`;
+  const max = Math.max(1, ...days.map((d) => d.vis));
+  return `<div class="wk" role="img" aria-label="כניסות והצטרפויות בשבוע האחרון">${days.map((d) =>
+    `<div class="wk-c"><b>${d.n || ''}</b><span class="wk-bars"><i class="wv" style="height:${Math.round((d.vis / max) * 100)}%" title="${d.vis} כניסות"></i><i style="height:${Math.round((d.n / max) * 100)}%" title="${d.n} הצטרפו"></i></span><span class="wk-l">${esc(d.label)}</span></div>`).join('')}</div>
+    <div class="legend"><span><i class="wv-k"></i>נכנסו לדף</span><span><i class="done"></i>לקחו חלק</span></div>`;
 }
 
-export function managePage({ c, holders, readers, amb, base }) {
+export function managePage({ c, holders, readers, amb, base, stats = {} }) {
   const s = scheme(c.scheme);
   const now = Date.now();
   const scopeH = amb ? holders.filter((h) => h.id === amb.id) : holders;
@@ -845,9 +921,9 @@ export function managePage({ c, holders, readers, amb, base }) {
       const tk = rs.reduce((a, r) => a + r.units.length, 0);
       const name = h.kind === 'open' ? 'ישירות מדף הגיוס' : h.name;
       return `<div class="src">
-        <span class="grow"><b>${esc(name)}</b><small>${rs.length} קוראים · ${tk} ${esc(s.many)} נלקחו${h.kind === 'open' ? '' : ` מתוך ${h.size}`} · ${d} נאמרו</small>
+        <span class="grow"><b>${esc(name)}</b><small>${h.kind === 'open' ? '' : `פתחו את הקישור: ${stats[`au_${h.id}`] || 0} · `}${rs.length} קוראים · ${tk} ${esc(s.many)} נלקחו${h.kind === 'open' ? '' : ` מתוך ${h.size}`} · ${d} נאמרו</small>
         ${bar(d, tk, h.kind === 'open' ? Math.max(tk, 1) : h.size)}</span>
-        ${h.kind === 'open' ? '' : `<a class="btn line sm" href="#/c/${esc(c.slug)}/a/${esc(h.id)}/m">פירוט</a>`}
+        ${h.kind === 'open' ? '' : `<a class="btn line sm" href="#/c/${esc(c.slug)}/a/${esc(h.id)}">לדף השגריר</a>`}
       </div>`;
     }).join('');
     return `<h2 class="h">${I.share} איך הגיעו</h2><div class="srcs">${rows || '<p class="muted">עדיין אין מצטרפים.</p>'}</div>`;
@@ -881,8 +957,9 @@ export function managePage({ c, holders, readers, amb, base }) {
   <section class="band lift"><div class="panel">
     ${tiles}
     ${amb ? `<div class="me-prog"><div class="me-top"><b>${pct(done, size)}%</b><span>מהחלק שלך נאמר</span></div>${bar(done, taken, size)}</div>` : ''}
-    <h2 class="h">הצטרפו בשבוע האחרון</h2>
-    ${weekChart(readers)}
+    ${amb ? '' : funnel(stats)}
+    <h2 class="h">השבוע האחרון</h2>
+    ${weekChart(readers, stats)}
     ${sources}
     <h2 class="h">${I.people} הקוראים</h2>
     <div class="chips tabs fl" role="tablist">
@@ -898,4 +975,18 @@ export function managePage({ c, holders, readers, amb, base }) {
     ${shareBox(link, amb ? `${c.dedication_type} ${c.names}. קחו פרק תהילים מהחלק שלי:` : `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
     ${amb ? `<div class="linkbox small" style="margin-top:14px">שמרו לעצמכם את הקישור לדף הניהול הזה (לא לשלוח לחברים): <code>${esc(`${base}/c/${c.slug}/a/${amb.id}/m`)}</code> <button class="btn line sm" data-copy="${esc(`${base}/c/${c.slug}/a/${amb.id}/m`)}">העתקה</button></div>` : ''}
   </div></section>`;
+}
+
+// כמה נכנסו, כמה לקחו, וכמה נכנסו ולא לקחו
+function funnel(st) {
+  const u = st.u || 0; const j = Math.min(st.j || 0, u);
+  if (!u) return `<div class="funnel empty"><p class="muted small">${ICONS.people} מכאן והלאה נספור כמה נכנסו לדף הגיוס וכמה מהם לקחו חלק.</p></div>`;
+  return `<div class="funnel">
+    <div class="fn"><b>${u}</b><span>נכנסו לדף</span></div>
+    <div class="fn-arrow" aria-hidden="true">‹</div>
+    <div class="fn gold"><b>${j}</b><span>לקחו חלק</span></div>
+    <div class="fn-arrow" aria-hidden="true">‹</div>
+    <div class="fn warn"><b>${u - j}</b><span>נכנסו ולא לקחו</span></div>
+    <p class="fn-note">${pct(j, u)}% מהנכנסים לקחו חלק. נספרים טלפונים ומחשבים, לא אנשים: מי שנכנס משני מכשירים נספר פעמיים, ושמות של מי שלא לקח אינם ידועים.</p>
+  </div>`;
 }

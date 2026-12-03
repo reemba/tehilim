@@ -186,7 +186,7 @@ export async function deleteCampaign(slug) {
       const s = await getDocs(collection(campRef(slug), sub));
       s.docs.forEach((d) => refs.push(d.ref));
     }
-    refs.push(doc(campRef(slug), 'media', 'photo'), campRef(slug));
+    refs.push(doc(campRef(slug), 'media', 'photo'), doc(campRef(slug), 'stats', 'v'), campRef(slug));
     for (let i = 0; i < refs.length; i += 450) {
       const b = writeBatch(db);
       refs.slice(i, i + 450).forEach((r) => b.delete(r));
@@ -522,4 +522,30 @@ export function rememberAmb(slug, id) {
 }
 export function isMyAmb(slug, id) {
   try { return JSON.parse(localStorage.getItem(AMB_KEY) || '[]').includes(`${slug}/${id}`); } catch { return false; }
+}
+
+// ---------- מדידת כניסות: כמה מכשירים נכנסו, וכמה מהם לקחו ----------
+// סופרים מכשירים ולא אנשים: אותו אדם משני טלפונים נספר פעמיים. אין כאן שמות.
+const statsRef = (slug) => doc(campRef(slug), 'stats', 'v');
+const dayKey = () => { const d = new Date(); return `d${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+const flag = (k) => { try { if (localStorage.getItem(k)) return true; localStorage.setItem(k, '1'); return false; } catch { return true; } };
+const hasJoinedHere = (slug) => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]').some((t) => t.startsWith(`${slug}.`)); } catch { return false; } };
+export function trackVisit(slug, amb) {
+  const upd = {};
+  if (!flag(`seen:${slug}`)) {
+    upd.u = increment(1);
+    if (hasJoinedHere(slug) && !flag(`joined:${slug}`)) upd.j = increment(1);
+  }
+  if (amb && !flag(`seen:${slug}:${amb}`)) upd[`au_${amb}`] = increment(1);
+  if (!flag(`seen:${slug}:${dayKey()}`)) upd[dayKey()] = increment(1);
+  if (Object.keys(upd).length) setDoc(statsRef(slug), upd, { merge: true }).catch(() => {});
+}
+export function trackJoin(slug, holder) {
+  const upd = {};
+  if (!flag(`joined:${slug}`)) upd.j = increment(1);
+  if (holder !== OPEN && !flag(`joined:${slug}:${holder}`)) upd[`aj_${holder}`] = increment(1);
+  if (Object.keys(upd).length) setDoc(statsRef(slug), upd, { merge: true }).catch(() => {});
+}
+export async function getStats(slug) {
+  try { const d = await getDoc(statsRef(slug)); return d.exists() ? d.data() : {}; } catch { return {}; }
 }

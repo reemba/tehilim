@@ -156,6 +156,7 @@ async function render() {
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       await data.authReady;
+      data.trackVisit(s);
       return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo });
     }
     if ((m = path.match(/^\/share\/([\w-]+)$/))) {
@@ -171,25 +172,19 @@ async function render() {
       if (!c) return v.notFound();
       if (!data.currentUser()) return v.signInPage('ניהול ומעקב', 'כדי לראות מי הצטרף צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
       if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לראות את דף הניהול. ודאו שהתחברתם עם אותו חשבון גוגל.');
-      const holders = await data.listHolders(m[1]);
+      const [holders, stats] = await Promise.all([data.listHolders(m[1]), data.getStats(m[1])]);
       lastReaders = { c, readers: await data.campaignReaders(m[1], holders) };
       document.title = `ניהול · ${c.title}`;
-      return v.managePage({ c, holders, readers: lastReaders.readers, base: BASE });
+      return v.managePage({ c, holders, readers: lastReaders.readers, stats, base: BASE });
     }
-    if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)\/m$/))) {
-      const [c, holders] = await Promise.all([data.getCampaign(m[1]), data.listHolders(m[1])]);
-      const amb = holders.find((h) => h.id === m[2]);
-      if (!c || !amb) return v.notFound();
-      lastReaders = { c, readers: await data.campaignReaders(m[1], holders, m[2]) };
-      document.title = `ניהול · ${amb.name}`;
-      return v.managePage({ c, holders, readers: lastReaders.readers, amb, base: BASE });
-    }
+    if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)\/m$/))) { location.replace(`#/c/${m[1]}/a/${m[2]}`); return v.loading(); }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)$/))) {
       const [c, h] = await Promise.all([data.getCampaign(m[1]), data.getHolder(m[1], m[2])]);
       if (!c || !h) return v.notFound();
       document.title = `${h.name} · ${c.title}`;
-      await data.authReady;
-      return v.holderPage({ c, h, base: BASE, flash: msg, manage: data.isMyAmb(m[1], m[2]) || data.canEdit(c) });
+      const supporters = await data.campaignReaders(m[1], [h], h.id);
+      data.trackVisit(m[1], h.kind === 'amb' ? h.id : null);
+      return v.holderPage({ c, h, base: BASE, flash: msg, supporters, mine: data.isMyAmb(m[1], m[2]) });
     }
     if ((m = path.match(/^\/t\/([\w.-]+)$/))) {
       const cm = await data.getCommitment(m[1]);
@@ -274,12 +269,13 @@ async function submit(action, f) {
     if (!name || !n || n > U * MAX_AMB_BOOKS) return go(`/c/${m[1]}`, 'נא למלא שם ולבחור כמות.');
     const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
     data.rememberAmb(m[1], id);
-    return go(`/c/${m[1]}/a/${id}`, 'דף השגריר שלכם מוכן. שלחו את הקישור לחברים, ובכפתור "דף הניהול שלי" תראו מי לקח מכם.');
+    return go(`/c/${m[1]}/a/${id}`, 'הדף שלכם מוכן! שלחו אותו לחברים, וכאן תראו את ההתקדמות ומי הצטרף דרככם.');
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+):(\d+)$/))) {
     const name = clean(f.name, 80);
     if (!name) throw new data.UserError('נא למלא שם.');
     const { token } = await data.take(m[1], m[2], { name, count: 1, want: Number(m[3]) });
+    data.rememberToken(token); data.trackJoin(m[1], m[2]);
     return go(`/r/${token}/${m[3]}`);
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+)$/))) {
@@ -290,6 +286,7 @@ async function submit(action, f) {
     if (!name) throw new data.UserError('נא למלא שם.');
     if (!count) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U}.`);
     const { token } = await data.take(m[1], m[2], { name, count });
+    data.rememberToken(token); data.trackJoin(m[1], m[2]);
     return go(`/t/${token}`);
   }
 }

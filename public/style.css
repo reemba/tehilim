@@ -440,3 +440,36 @@ button.cell{font:inherit;font-family:"Frank Ruhl Libre",serif;padding:0;border:0
 .fl{flex-wrap:wrap;overflow:visible}
 .ub{font-size:12px;color:var(--gold-deep);font-weight:700;align-self:center;margin-inline:4px 2px}
 .ub:first-child{margin-inline-start:0}
+
+/* ---- משפך כניסות ---- */
+.funnel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 20px;padding:14px;border-radius:18px;background:#f7f9fd;border:1px solid #dfe7f5}
+.funnel.empty{display:block}
+.fn{flex:1 1 80px;text-align:center;padding:8px 4px;border-radius:12px;background:#fff}
+.fn b{display:block;font-family:"Frank Ruhl Libre",serif;font-size:28px;color:var(--blue-deep);line-height:1.1}
+.fn span{font-size:13px;color:var(--muted)}
+.fn.gold b{color:var(--gold-deep)}.fn.warn b{color:#b4441e}
+.fn-arrow{color:#9fb3d6;font-size:22px}
+.fn-note{flex:1 1 100%;margin:4px 0 0;font-size:13px;color:var(--muted)}
+.wk-bars{display:flex;align-items:flex-end;justify-content:center;gap:3px;width:100%;flex:1}
+.wk-bars i{width:40%;max-width:18px}
+.wk-c i.wv{background:#cfe0f7}
+.wk-l{font-size:12px;color:var(--muted);white-space:nowrap}
+.wk{height:170px;margin-bottom:10px}
+.wk-c span.wk-l{margin:0}
+.legend i.wv-k{background:#cfe0f7}
+
+/* ---- דף שגריר ---- */
+.amb-head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.amb-av{flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:linear-gradient(160deg,#f3d98f,#c99a35);color:#3a2a06;font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:30px;box-shadow:0 0 0 4px #ffffff55}
+.amb-role{display:inline-flex;align-items:center;gap:5px;color:#ffe2a0;font-weight:700;font-size:14px}
+.amb-role .ic{width:16px;height:16px}
+.amb-msg{margin:6px 0 12px;font-size:18px;color:#fff;opacity:.95;font-style:italic}
+.mine-amb{max-width:760px;margin:0 auto;padding:18px;border-radius:20px;background:var(--gold-pale);border:1px solid var(--gold-soft)}
+.sups{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+.sups li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:#fdfbf7;border:1px solid var(--line)}
+.sups li.done{background:var(--gold-pale);border-color:var(--gold-soft)}
+.sups .av{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e8eef8;color:var(--blue-deep);font-weight:800}
+.sups li.done .av{background:#f3d98f;color:#3a2a06}
+.sups small{display:block;color:var(--muted);font-size:13px}
+.sup-st{font-size:13px;font-weight:700;color:var(--blue)}
+.sups li.done .sup-st{color:#2f7d4f}

@@ -157,6 +157,18 @@ service cloud.firestore {
         allow delete: if canOwn();
       }
 
+      // מונה כניסות: רק מספרים שעולים, בלי שמות. עד 4 שדות בכל פעם
+      match /stats/{st} {
+        allow read: if true;
+        allow create: if st == 'v' && request.resource.data.size() <= 4;
+        allow update: if st == 'v'
+          && request.resource.data.diff(resource.data).affectedKeys().size() <= 4
+          && request.resource.data.size() < 2000
+          && (!('u' in request.resource.data) || !('u' in resource.data) || inRange(delta('u'), 0, 1))
+          && (!('j' in request.resource.data) || !('j' in resource.data) || inRange(delta('j'), 0, 1));
+        allow delete: if isAdmin();
+      }
+
       // רשימה ציבורית של מי שהצטרף (בלי המזהה הפרטי)
       match /joins/{j} {
         allow read: if true;
