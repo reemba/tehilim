@@ -1,6 +1,7 @@
 // תבניות העמודים. כל ערך שמגיע מהמשתמשים עובר esc.
 import { scheme, perBook, unitInfo, amountLabel, fmtBooks, hebNum, MAX_AMB_BOOKS } from './units.js';
 import { unitState, holderUnits, OPEN } from './data.js';
+import { COMMENTATORS, kabbalaFor } from './extras.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -327,7 +328,7 @@ export function campaignPage({ c, recent, base, flash, book, editable }) {
         <span class="sic">${I.book}</span>
         <h2>לקחת חלק בעצמי</h2>
         <p class="muted">מקבלים את החלק הפנוי הבא וקוראים אותו כאן באתר.</p>
-        ${takeForm(`take:${c.slug}:${OPEN}`, s)}
+        ${takeForm(`take:${c.slug}:${OPEN}`, s, U)}
       </div>
       <div class="card" id="amb-form">
         <span class="sic gold">${I.people}</span>
@@ -335,7 +336,8 @@ export function campaignPage({ c, recent, base, flash, book, editable }) {
         <p class="muted">לוקחים חלק מהגיוס ומקבלים דף וקישור משלכם. החברים שלכם לוקחים ממנו, ומה שלא נלקח נשאר עליכם.</p>
         <form class="form" data-action="amb:${esc(c.slug)}">
           <label>שם השגריר/ה<input name="name" required maxlength="80" placeholder="למשל: משפחת כהן"></label>
-          <label>כמה לוקחים?<select name="amount">${ambOpts}</select></label>
+          <label>כמה לוקחים?<select name="amount">${ambOpts}<option value="other">מספר אחר…</option></select></label>
+          <label class="other-amt">כמה ${esc(s.many)}? (עד ${U * MAX_AMB_BOOKS})<input name="amount_other" type="number" inputmode="numeric" min="1" max="${U * MAX_AMB_BOOKS}" placeholder="למשל 12"></label>
           <label>הודעה לחברים (לא חובה)<input name="message" maxlength="300" placeholder="חברים, בואו נשלים יחד"></label>
           <button class="btn gold">יצירת דף שגריר</button>
         </form>
@@ -359,12 +361,16 @@ export function campaignPage({ c, recent, base, flash, book, editable }) {
   </section>`;
 }
 
-function takeForm(action, s) {
-  const chips = s.readerCounts.map((n, i) =>
+function takeForm(action, s, max) {
+  const counts = s.readerCounts.filter((n) => n <= max);
+  const chips = counts.map((n, i) =>
     `<label class="chip"><input type="radio" name="count" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n === 1 ? `${s.one} אחד` : `${n} ${s.many}`}</span></label>`).join('');
   return `<form class="form" data-action="${esc(action)}">
     <label>השם שלי<input name="name" required maxlength="80" placeholder="יוצג ברשימת המצטרפים"></label>
-    <fieldset><legend>כמה?</legend><div class="chips">${chips}</div></fieldset>
+    <fieldset><legend>כמה?</legend><div class="chips">${chips}
+      ${max > 1 ? `<label class="chip"><input type="radio" name="count" value="other" ${counts.length ? '' : 'checked'}><span>מספר אחר</span></label>` : ''}</div>
+      ${max > 1 ? `<label class="other-n">כמה ${esc(s.many)}? (עד ${max})<input name="count_other" type="number" inputmode="numeric" min="1" max="${max}" placeholder="למשל 7"></label>` : ''}
+    </fieldset>
     <button class="btn">קבלת החלק שלי</button>
   </form>`;
 }
@@ -421,7 +427,7 @@ export function holderPage({ c, h, base, flash }) {
       <div class="card" id="take">
         <span class="sic">${I.book}</span>
         <h2>לקחת חלק מ${esc(h.name)}</h2>
-        ${free > 0 ? takeForm(`take:${c.slug}:${h.id}`, s)
+        ${free > 0 ? takeForm(`take:${c.slug}:${h.id}`, s, Math.min(free, U))
           : `<p>כל החלק של ${esc(h.name)} כבר חולק. אפשר <a href="#/c/${esc(c.slug)}">לקחת חלק מהגיוס הכללי</a>.</p>`}
       </div>
       <div class="card">
@@ -441,7 +447,7 @@ export function minePage({ token, name, c, holder, units }, base) {
     const info = unitInfo(c.scheme, u);
     const status = {
       done: '<span class="ok">✓ נאמר</span>',
-      mine: `<a class="btn sm" href="#/r/${esc(token)}/${u}">לקריאה</a>`,
+      mine: `<a class="btn sm" href="#/r/${esc(token)}/${u}">לקריאה</a><button class="linkbtn" data-swap="${u}">החלפה לחלק אחר</button>`,
       reclaim: `<a class="btn sm line" href="#/r/${esc(token)}/${u}">לקריאה</a><small class="muted">עברו 24 שעות, אבל עדיין אפשר לקרוא ולסמן</small>`,
       released: '<small class="muted">עברו 24 שעות והחלק עבר לקורא אחר</small>',
     }[s];
@@ -478,17 +484,34 @@ export function readPage({ cm, u, text, fs }) {
   const doneBtn = me && me.s === 'done'
     ? '<p class="ok center">✓ החלק הזה כבר סומן כנאמר</p>'
     : me && me.s === 'released' ? '<p class="muted center">החלק הזה עבר לקורא אחר. אפשר לקרוא, אבל לא לסמן.</p>'
-      : `<button class="btn big" data-done="${u}">סיימתי ✓</button>`;
+      : `<button class="btn big" data-done="${u}">סיימתי ✓</button>
+         <p><button class="linkbtn" data-swap="${u}">להחליף לחלק אחר</button></p>`;
+  const kab = me && me.s === 'done' ? `
+    <div class="kabbala" data-kseed="${u}">
+      <h3>${I.heart} קבלה טובה</h3>
+      <p class="muted small">רוצים להוסיף זכות? אפשר לקבל על עצמכם דבר טוב אחד קטן:</p>
+      <p class="k-text">${esc(kabbalaFor(u))}</p>
+      <div class="row center"><button class="btn gold sm" data-kaccept>אני מקבל/ת על עצמי</button><button class="btn line sm" data-knext>הצעה אחרת</button></div>
+    </div>` : '';
+  const sheet = `<div class="sheet" id="sheet" hidden data-parts='${esc(JSON.stringify(info.parts.map((p) => ({ ch: p.ch, from: p.from || 0, to: p.to || 0 }))))}'>
+    <div class="sheet-box" role="dialog" aria-modal="true" aria-label="פרשנים">
+      <div class="sheet-head"><b>פרשנים</b><button class="x" data-sheet-close aria-label="סגירה">✕</button></div>
+      <div class="chips tabs">${COMMENTATORS.map((m, i) => `<button class="tab${i ? '' : ' on'}" data-cm="${m.key}">${esc(m.name)}</button>`).join('')}</div>
+      ${info.parts.length > 1 ? `<div class="chips tabs ch-tabs">${info.parts.map((p, i) => `<button class="tab${i ? '' : ' on'}" data-cch="${p.ch}">פרק ${hebNum(p.ch)}</button>`).join('')}</div>` : ''}
+      <div class="sheet-body" id="sheet-body"></div>
+      <p class="attrib">הפירושים מתוך <a href="https://www.sefaria.org" target="_blank" rel="noopener">ספריא</a> (נחלת הכלל / CC0).</p>
+    </div></div>`;
   return `${dedBar(c)}
   <section class="band reader"><article class="page" style="--fs:${fs}px">
     <header class="center">
       <div class="muted">${esc(info.name)} · ספר מס׳ ${info.book}</div>
       <h1 class="t">${esc(info.range)}</h1>
-      <div class="tools"><button data-fs="-2" aria-label="הקטנת הגופן">א-</button><button data-fs="2" aria-label="הגדלת הגופן">א+</button></div>
+      <div class="tools"><button data-fs="-2" aria-label="הקטנת הגופן">א-</button><button data-fs="2" aria-label="הגדלת הגופן">א+</button>
+        <button class="comm-btn" data-comm>${I.book} פרשנים</button></div>
     </header>
     <div class="yr">יהי רצון שאמירת התהילים תעמוד ${esc(c.dedication_type)} ${esc(c.names)}</div>
     ${body}
-    <div class="center done-row">${doneBtn}
+    <div class="center done-row">${doneBtn}${kab}
       <div class="row center" style="margin-top:14px">
         ${others.length ? `<a class="btn line sm" href="#/r/${esc(cm.token)}/${others[0].u}">לחלק הבא שלי</a>` : ''}
         <a class="btn line sm" href="#/t/${esc(cm.token)}">לכל החלקים שלי</a>
@@ -497,7 +520,7 @@ export function readPage({ cm, u, text, fs }) {
     <p class="attrib">נוסח: Original work of the Open Scriptures Hebrew Bible available at
       <a href="https://github.com/openscriptures/morphhb" target="_blank" rel="noopener">github.com/openscriptures/morphhb</a>
       (על בסיס כתב יד לנינגרד, CC BY 4.0). הוסרו טעמי המקרא; הקרי בגוף הטקסט והכתיב בסוגריים.</p>
-  </article></section>`;
+  </article></section>${sheet}`;
 }
 
 export const notFound = () => `<section class="band"><div class="panel narrow center"><h1 class="t">העמוד לא נמצא</h1><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;

@@ -8,7 +8,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, collection, getDocs,
-  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc,
+  query, orderBy, limit, runTransaction, increment, serverTimestamp, writeBatch, where, updateDoc, setDoc, deleteField,
 } from 'firebase/firestore';
 import {
   getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
@@ -273,6 +273,46 @@ export async function take(slug, h, { name, count }) {
     });
   }));
   return { token: `${slug}.${token}`, got };
+}
+
+// החלפת יחידה: משחררים את היחידה ומקבלים במקומה את הפנויה הבאה מאותו מחזיק
+export async function swapUnit(full, old) {
+  const [slug, token] = splitToken(full);
+  let fresh = null;
+  await withRetry(() => runTransaction(db, async (t) => {
+    const cref = campRef(slug);
+    const mref = doc(cref, 'commitments', token);
+    const ms_ = await t.get(mref);
+    if (!ms_.exists()) throw new UserError('לא נמצא');
+    const cm = ms_.data();
+    const href = holderRef(slug, cm.holder);
+    const [cs, hs] = [await t.get(cref), await t.get(href)];
+    const c = cs.data(); const holder = hs.data();
+    const e = holder.u?.[old];
+    if (!cm.units.includes(old) || !e || e.c !== token || e.s === 'd') throw new UserError('אפשר להחליף רק חלק שעוד לא סומן.');
+    const now = Date.now();
+    let pick = null;
+    for (const u of holderUnits(holder)) {
+      if (cm.units.includes(u)) continue;
+      const st = unitState(holder, u, now);
+      if (st.s === 'free' || st.s === 'expired') { pick = u; break; }
+    }
+    let grow = null;
+    if (pick === null) {
+      if (holder.kind !== 'open') throw new UserError('אין עוד חלק פנוי אצל השגריר להחלפה.');
+      grow = { s: c.next_unit, n: 1 };
+      pick = c.next_unit;
+    }
+    t.update(href, {
+      [`u.${old}`]: deleteField(),
+      [`u.${pick}`]: { s: 't', c: token, at: serverTimestamp() },
+      ...(grow ? { ranges: [...holder.ranges, grow], size: increment(1) } : {}),
+    });
+    t.update(mref, { units: cm.units.map((x) => (x === old ? pick : x)) });
+    if (grow) t.update(cref, { next_unit: c.next_unit + 1, [`hs.${cm.holder}.size`]: increment(1) });
+    fresh = pick;
+  }));
+  return fresh;
 }
 
 function splitToken(full) {

@@ -60,3 +60,9 @@ Open Scriptures Hebrew Bible (על בסיס כתב יד לנינגרד, CC BY 4.
   כתובת המנהל מוגדרת בשני מקומות: `ADMIN_EMAILS` ב־`src/data.js` ו־`isAdmin()` ב־`firestore.rules`.
 - הגדרות חד־פעמיות ב־Firebase: להפעיל את Google ב־Authentication → Sign-in method,
   ולהוסיף את `reemba.github.io` ב־Authentication → Settings → Authorized domains.
+
+## פרשנים וקבלה טובה
+
+- בעמוד הקריאה, הכפתור "פרשנים" טוען מספריא (www.sefaria.org, ישירות מהדפדפן) את מצודת דוד, רש"י, מלבי"ם, רד"ק ואבן עזרא.
+  כולם ברישיון נחלת הכלל או CC0. הקוד ב־`src/extras.js`.
+- אחרי שמסמנים פרק כנאמר מופיעה הצעה לקבלה טובה קטנה.

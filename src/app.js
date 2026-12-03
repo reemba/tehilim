@@ -1,6 +1,7 @@
 import * as v from './views.js';
 import * as data from './data.js';
-import { scheme, perBook, MAX_AMB_BOOKS } from './units.js';
+import { scheme, perBook, MAX_AMB_BOOKS, hebNum } from './units.js';
+import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
 
 const app = document.getElementById('app');
 const BASE = `${location.origin}${location.pathname}#`;
@@ -135,7 +136,7 @@ async function submit(action, f) {
     const c = await data.getCampaign(m[1]);
     const U = perBook(c.scheme);
     const name = clean(f.name, 80);
-    const am = /^([bu])(\d+)$/.exec(f.amount || '');
+    const am = f.amount === 'other' ? ['', 'u', String(intIn(f.amount_other, 1, U * MAX_AMB_BOOKS) || 0)] : /^([bu])(\d+)$/.exec(f.amount || '');
     const n = am ? (am[1] === 'b' ? Number(am[2]) * U : Number(am[2])) : 0;
     if (!name || !n || n > U * MAX_AMB_BOOKS) return go(`/c/${m[1]}`, 'נא למלא שם ולבחור כמות.');
     const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
@@ -144,8 +145,10 @@ async function submit(action, f) {
   if ((m = action.match(/^take:([\w-]+):([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);
     const name = clean(f.name, 80);
-    const count = intIn(f.count, 1, 10);
-    if (!name || !count || !scheme(c.scheme).readerCounts.includes(count)) throw new data.UserError('נא למלא שם ולבחור כמות.');
+    const U = perBook(c.scheme);
+    const count = f.count === 'other' ? intIn(f.count_other, 1, U) : intIn(f.count, 1, U);
+    if (!name) throw new data.UserError('נא למלא שם.');
+    if (!count) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U}.`);
     const { token } = await data.take(m[1], m[2], { name, count });
     return go(`/t/${token}`);
   }
@@ -176,6 +179,43 @@ document.addEventListener('click', async (e) => {
       const t = cp.textContent; cp.textContent = 'הועתק ✓';
       setTimeout(() => { cp.textContent = t; }, 1800);
     } catch { /* אין הרשאה להעתקה */ }
+    return;
+  }
+  const sw = e.target.closest('[data-swap]');
+  if (sw) {
+    const m = location.hash.match(/^#\/[rt]\/([\w.-]+)/);
+    if (!m || !confirm('להחליף את החלק הזה בחלק פנוי אחר? החלק הנוכחי יחזור למאגר.')) return;
+    sw.disabled = true; sw.textContent = 'מחליף…';
+    try {
+      const nu = await data.swapUnit(m[1], Number(sw.dataset.swap));
+      go(`/r/${m[1]}/${nu}`);
+    } catch (err) {
+      sw.disabled = false; sw.textContent = 'החלפה לחלק אחר';
+      sw.insertAdjacentHTML('afterend', `<p class="error">${v.esc(err instanceof data.UserError ? err.message : 'ההחלפה לא הצליחה. נסו שוב.')}</p>`);
+    }
+    return;
+  }
+  if (e.target.closest('[data-comm]')) { openSheet(); return; }
+  if (e.target.closest('[data-sheet-close]') || e.target.id === 'sheet') { closeSheet(); return; }
+  const tb = e.target.closest('[data-cm],[data-cch]');
+  if (tb) {
+    tb.parentElement.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === tb));
+    if (tb.dataset.cm) sheetState.key = tb.dataset.cm; else sheetState.ch = Number(tb.dataset.cch);
+    loadComm();
+    return;
+  }
+  const kb = e.target.closest('[data-knext],[data-kaccept]');
+  if (kb) {
+    const box = kb.closest('.kabbala');
+    if (kb.dataset.knext !== undefined) {
+      box.dataset.shift = String(Number(box.dataset.shift || 0) + 1);
+      box.querySelector('.k-text').textContent = kabbalaFor(Number(box.dataset.kseed), Number(box.dataset.shift));
+    } else {
+      const t = box.querySelector('.k-text').textContent;
+      try { localStorage.setItem('tehillim-kabbala', JSON.stringify({ t, at: Date.now() })); } catch { /* אין אחסון */ }
+      box.querySelector('.row').outerHTML = '<p class="ok center">✓ יישר כוח! שתזכו לקיים בשמחה.</p>';
+      confetti(90);
+    }
     return;
   }
   const si = e.target.closest('[data-signin]');
@@ -240,6 +280,40 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-close]') || e.target.id === 'modal') closeModal();
 });
 
+// ---------- פרשנים ----------
+const sheetState = { key: COMMENTATORS[0].key, ch: 0, parts: [] };
+function openSheet() {
+  const sh = document.getElementById('sheet');
+  if (!sh) return;
+  sheetState.parts = JSON.parse(sh.dataset.parts);
+  sheetState.ch = sheetState.parts[0].ch;
+  sheetState.key = sh.querySelector('[data-cm].on')?.dataset.cm || COMMENTATORS[0].key;
+  sh.hidden = false; document.body.classList.add('noscroll');
+  loadComm();
+}
+function closeSheet() {
+  const sh = document.getElementById('sheet');
+  if (sh) sh.hidden = true;
+  document.body.classList.remove('noscroll');
+}
+async function loadComm() {
+  const body = document.getElementById('sheet-body');
+  const { key, ch } = sheetState;
+  const part = sheetState.parts.find((p) => p.ch === ch);
+  body.innerHTML = '<p class="loading" style="padding:30px">טוען פירוש…</p>';
+  try {
+    const verses = await fetchCommentary(key, ch);
+    if (sheetState.key !== key || sheetState.ch !== ch) return;
+    const from = part.from || 1; const to = part.to || verses.length;
+    const html = verses.slice(from - 1, to).map((cs, i) => (cs.length
+      ? `<div class="cv"><span class="cv-n">${hebNum(from + i).replace(/["']/g, '')}</span><div>${cs.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '')).join('');
+    body.innerHTML = html || '<p class="muted center">לפרשן הזה אין פירוש על הפסוקים האלה. נסו פרשן אחר.</p>';
+    body.scrollTop = 0;
+  } catch {
+    body.innerHTML = '<p class="error">לא הצלחנו לטעון את הפירוש. בדקו את החיבור ונסו שוב.</p>';
+  }
+}
+
 // ---------- חגיגות ----------
 const modal = document.getElementById('modal');
 function openModal(title, text, btn = 'אמן') {
@@ -250,7 +324,7 @@ function openModal(title, text, btn = 'אמן') {
   setTimeout(() => modal.querySelector('button').focus(), 50);
 }
 function closeModal() { modal.classList.remove('open'); }
-addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeSheet(); } });
 
 function celebrate(res, c) {
   if (!res || !res.n) return;
@@ -298,5 +372,5 @@ data.onUser((u) => {
   render();
 });
 
-window.addEventListener('hashchange', () => { closeModal(); render(); });
+window.addEventListener('hashchange', () => { closeModal(); closeSheet(); render(); });
 render();
