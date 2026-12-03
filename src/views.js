@@ -547,7 +547,7 @@ export function kabbalaBox(slug, seed, name = '') {
     </form>`;
 }
 
-function kabbalaWall(c, kabs, canDel) {
+export function kabbalaWall(c, kabs, canDel) {
   const rows = kabs.map((k) => `<li><span class="kq">״${esc(k.text)}״</span>
       <small>${k.name ? esc(k.name) : 'אנונימי'}</small>
       ${canDel ? `<button class="linkbtn del" data-kdel="${esc(k.id)}" aria-label="מחיקה">מחיקה</button>` : ''}</li>`).join('');
@@ -557,6 +557,7 @@ function kabbalaWall(c, kabs, canDel) {
         <h2 class="sec">${I.heart} קבלות טובות</h2>
         <p class="muted">משתתפי הגיוס מקבלים על עצמם דבר טוב קטן, כזכות ${esc(c.dedication_type)} ${esc(c.names)}.</p>
         ${rows ? `<ul class="kwall">${rows}</ul>` : '<p class="muted">עדיין אין קבלות. היו הראשונים.</p>'}
+        ${kabs.length >= 8 && kabs.length < 40 ? '<p class="center"><button class="btn line sm" data-kmore>להציג עוד קבלות</button></p>' : ''}
       </div>
       <div class="card">${kabbalaBox(c.slug, Date.now() % 997)}</div>
     </div>

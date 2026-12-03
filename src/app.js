@@ -73,6 +73,19 @@ function animateProgress() {
 
 // הכפתור הצף נעלם כשטופס הלקיחה כבר על המסך
 let stickyObs = null;
+
+// מטמון קצר בזיכרון, כדי שמעבר בין עמודים לא יקרא שוב את אותם נתונים מהמאגר
+const cache = new Map();
+function memo(key, ttl, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.t < ttl) return hit.p;
+  const p = fn();
+  cache.set(key, { t: Date.now(), p });
+  p.catch(() => cache.delete(key));
+  return p;
+}
+const bust = () => cache.clear();
+const MIN = 60000;
 let shareCtx = null;
 
 // ציור תמונת השיתוף בעמוד ערכת השיתוף
@@ -102,7 +115,7 @@ async function render() {
   let m;
   const page = async () => {
     if (path === '/') {
-      const [list, pending] = await Promise.all([data.listCampaigns(), data.pendingMine().catch(() => [])]);
+      const [list, pending] = await Promise.all([memo('home', 3 * MIN, data.listCampaigns), memo('pending', 2 * MIN, () => data.pendingMine().catch(() => []))]);
       return v.home(list, pending);
     }
     if (path === '/new') {
@@ -136,14 +149,16 @@ async function render() {
       return v.editPage(c, '', c, await data.getPhoto(m[1]));
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
-      const [c, recent, kabs, holders, photo] = await Promise.all([data.getCampaign(m[1]), data.recentJoins(m[1]), data.listKabbalot(m[1]).catch(() => []), data.listHolders(m[1]), data.getPhoto(m[1])]);
+      const s = m[1];
+      const [c, recent, kabs, holders, photo] = await Promise.all([data.getCampaign(s), memo(`j:${s}`, MIN, () => data.recentJoins(s)),
+        memo(`k:${s}`, 2 * MIN, () => data.listKabbalot(s).catch(() => [])), memo(`h:${s}`, MIN, () => data.listHolders(s)), memo(`p:${s}`, 5 * MIN, () => data.getPhoto(s))]);
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       await data.authReady;
       return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo });
     }
     if ((m = path.match(/^\/share\/([\w-]+)$/))) {
-      const [c, photo] = await Promise.all([data.getCampaign(m[1]), data.getPhoto(m[1])]);
+      const [c, photo] = await Promise.all([data.getCampaign(m[1]), memo(`p:${m[1]}`, 5 * MIN, () => data.getPhoto(m[1]))]);
       if (!c) return v.notFound();
       document.title = `שיתוף · ${c.title}`;
       shareCtx = { c, photo };
@@ -264,6 +279,7 @@ document.addEventListener('submit', async (e) => {
   form.querySelector('.error')?.remove();
   if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'רגע…'; }
   try {
+    bust();
     await submit(form.dataset.action, Object.fromEntries(new FormData(form)));
   } catch (err) {
     console.error(err);
@@ -281,6 +297,7 @@ document.addEventListener('change', async (e) => {
   photoStatus('מעלה…');
   try {
     const img = await shrinkPhoto(inp.files[0]);
+    bust();
     await data.setPhoto(inp.dataset.photo, img);
     photoStatus('✓ התמונה נשמרה');
     setTimeout(render, 700);
@@ -293,6 +310,18 @@ document.addEventListener('change', async (e) => {
 // ---------- לחיצות ----------
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-print]')) { window.print(); return; }
+  if (e.target.closest('[data-done], [data-swap], [data-kdel], [data-photo-del], [data-hide], [data-del], [data-signin], [data-signout]')) bust();
+  const km = e.target.closest('[data-kmore]');
+  if (km) {
+    const slug = location.hash.match(/^#\/c\/([\w-]+)/)?.[1];
+    if (!slug) return;
+    km.disabled = true;
+    const [c, kabs] = await Promise.all([data.getCampaign(slug), data.listKabbalot(slug, 40)]);
+    await data.authReady;
+    const sec = document.getElementById('kabbalot');
+    if (sec) sec.outerHTML = v.kabbalaWall(c, kabs, data.canEdit(c));
+    return;
+  }
   const sh = e.target.closest('[data-shimg-send], [data-shimg-dl]');
   if (sh && shareCtx) {
     const cv = document.getElementById('shcv');

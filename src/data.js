@@ -104,8 +104,8 @@ export async function getCampaign(slug) {
 export const watchCampaign = (slug, cb) => onSnapshot(campRef(slug), (d) => { if (d.exists()) cb({ ...d.data(), slug: d.id }); }, () => {});
 
 export async function listCampaigns() {
-  const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(60)));
-  return s.docs.map((d) => ({ ...d.data(), slug: d.id })).filter((c) => !c.hidden).slice(0, 30);
+  const s = await getDocs(query(collection(db, 'campaigns'), orderBy('created_at', 'desc'), limit(24)));
+  return s.docs.map((d) => ({ ...d.data(), slug: d.id })).filter((c) => !c.hidden).slice(0, 20);
 }
 
 export async function listHolders(slug) {
@@ -119,7 +119,7 @@ export async function getHolder(slug, h) {
 }
 
 export async function recentJoins(slug) {
-  const s = await getDocs(query(collection(campRef(slug), 'joins'), orderBy('created_at', 'desc'), limit(12)));
+  const s = await getDocs(query(collection(campRef(slug), 'joins'), orderBy('created_at', 'desc'), limit(8)));
   return s.docs.map((d) => d.data());
 }
 
@@ -159,8 +159,9 @@ export async function addKabbala(slug, { text, name }) {
   await setDoc(doc(collection(campRef(slug), 'kabbalot')), { text, name, created_at: serverTimestamp() })
     .catch((e) => denied(e, 'השמירה נחסמה במאגר: כנראה שכללי האבטחה החדשים (עם הקבלות הטובות) עוד לא פורסמו ב-Firebase.'));
 }
-export async function listKabbalot(slug) {
-  const s = await getDocs(query(collection(campRef(slug), 'kabbalot'), orderBy('created_at', 'desc'), limit(40)));
+export const KAB_FIRST = 8;
+export async function listKabbalot(slug, n = KAB_FIRST) {
+  const s = await getDocs(query(collection(campRef(slug), 'kabbalot'), orderBy('created_at', 'desc'), limit(n)));
   return s.docs.map((d) => ({ ...d.data(), id: d.id }));
 }
 export async function deleteKabbala(slug, id) {
