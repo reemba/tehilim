@@ -1,6 +1,6 @@
 import * as v from './views.js';
 import * as data from './data.js';
-import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo } from './units.js';
+import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo, amountLabel } from './units.js';
 import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
 const shareMod = () => import('./share.js');
 const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500));
@@ -290,6 +290,16 @@ async function submit(action, f) {
     const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
     data.rememberAmb(m[1], id);
     return go(`/c/${m[1]}/a/${id}`, 'הדף שלכם מוכן! שלחו אותו לחברים, וכאן תראו את ההתקדמות ומי הצטרף דרככם.');
+  }
+  if ((m = action.match(/^grow:([\w-]+):([\w-]+)$/))) {
+    const c = await data.getCampaign(m[1]);
+    const U = perBook(c.scheme);
+    const am = f.amount === 'other' ? ['', 'u', String(intIn(f.amount_other, 1, U * MAX_AMB_BOOKS) || 0)] : /^([bu])(\d+)$/.exec(f.amount || '');
+    const n = am ? (am[1] === 'b' ? Number(am[2]) * U : Number(am[2])) : 0;
+    if (!n || n > U * MAX_AMB_BOOKS) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U * MAX_AMB_BOOKS}.`);
+    await data.growAmbassador(m[1], m[2], { n, wholeBooks: am[1] === 'b' });
+    confetti(120);
+    return go(`/c/${m[1]}/a/${m[2]}`, `יישר כוח! הוספת ${amountLabel(c.scheme, n)} לחלק שלך. ממשיכים לשתף.`);
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+):(\d+)$/))) {
     const name = clean(f.name, 80);

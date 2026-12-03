@@ -252,6 +252,38 @@ export async function createAmbassador(slug, { name, message, n, wholeBooks }) {
   return id;
 }
 
+// שגריר מגדיל את החלק שלו: מקבל עוד יחידות מהסוף של הגיוס (כמו הגדלת יעד בגיוס כספים)
+export async function growAmbassador(slug, id, { n, wholeBooks }) {
+  let range = null;
+  await withRetry(() => runTransaction(db, async (t) => {
+    const cref = campRef(slug); const href = holderRef(slug, id);
+    const [cs, hs] = [await t.get(cref), await t.get(href)];
+    if (!cs.exists() || !hs.exists() || hs.data().kind !== 'amb') throw new UserError('השגריר לא נמצא');
+    const c = cs.data(); const h = hs.data();
+    const U = perBook(c.scheme);
+    if (n < 1 || n > U * MAX_AMB_BOOKS) throw new UserError('כמות לא תקינה');
+    let start = c.next_unit;
+    const gap = wholeBooks && start % U ? U - (start % U) : 0;
+    const open = gap ? await t.get(holderRef(slug, OPEN)) : null;
+    const campUpdate = {};
+    if (gap) {
+      const g = { s: start, n: gap };
+      if (open.exists()) {
+        t.update(holderRef(slug, OPEN), { ranges: [...open.data().ranges, g], size: increment(gap) });
+        campUpdate[`hs.${OPEN}.size`] = increment(gap);
+      } else {
+        t.set(holderRef(slug, OPEN), newHolder('open', 'המאגר הכללי', '', [g], gap));
+        campUpdate[`hs.${OPEN}`] = { name: 'המאגר הכללי', kind: 'open', size: gap, done: 0, people: 0 };
+      }
+      start += gap;
+    }
+    range = { s: start, n };
+    t.update(href, { ranges: [...h.ranges, range], size: increment(n) });
+    t.update(cref, { ...campUpdate, next_unit: start + n, [`hs.${id}.size`]: increment(n) });
+  }));
+  return range;
+}
+
 // קורא לוקח count יחידות מתוך מחזיק (שגריר או המאגר הכללי)
 export async function take(slug, h, { name, count, want }) {
   const token = rid(12);

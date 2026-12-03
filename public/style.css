@@ -496,3 +496,12 @@ button.cell{font:inherit;font-family:"Frank Ruhl Libre",serif;padding:0;border:0
 #alist{display:flex;flex-direction:column;gap:10px}
 .arow[hidden]{display:none}
 .atools .tabs{flex:1 1 100%;flex-wrap:wrap;overflow:visible;min-width:0}
+
+/* ---- הגדלת החלק של השגריר ---- */
+.grow-box{margin:0 0 18px;padding:16px;border-radius:18px;background:#fff;border:1px solid var(--gold-soft)}
+.grow-box.hot{background:linear-gradient(160deg,#fff7df,#fdeab8);border-color:#e9cf88;box-shadow:0 10px 30px -14px #c99a3599}
+.grow-box h3{display:flex;align-items:center;gap:6px;color:var(--blue-deep);margin-bottom:6px}
+.grow-box p{margin:0 0 10px}
+.grow-more{margin-top:16px}
+.grow-more summary{cursor:pointer;color:var(--blue);font-weight:700;display:inline-flex;align-items:center;gap:6px;padding:6px 0}
+.grow-more[open] summary{margin-bottom:10px}

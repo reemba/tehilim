@@ -476,10 +476,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
 
   const recentRows = recent.map((r) => `<li><b>${esc(r.name)}</b> לקח/ה ${esc(amountLabel(c.scheme, r.n))}${r.holder_name ? ` <small>דרך ${esc(r.holder_name)}</small>` : ''}</li>`).join('');
 
-  const ambOpts = [
-    ...[1, 2, 3, 5, 10].map((b) => `<option value="b${b}">${b === 1 ? 'ספר שלם' : `${b} ספרים שלמים`}</option>`),
-    ...s.ambUnitCounts.filter((n) => n < U).map((n) => `<option value="u${n}">${amountLabel(c.scheme, n)}</option>`),
-  ].join('');
+  const ambOpts = ambOptions(c);
 
   return `${dedBar(c)}
   ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
@@ -661,7 +658,8 @@ export function holderPage({ c, h, base, flash, supporters = [], mine }) {
           <div class="stat">${I.book}<b>${taken}</b><span>בקריאה עכשיו</span></div>
           <div class="stat">${I.star}<b>${free}</b><span>עוד פנויים</span></div>
         </div>
-        ${free > 0 ? `<div class="row cta"><a class="btn gold big" href="#take" data-scroll>${I.book} לקחת פרק מ${esc(h.name)}</a></div>` : ''}
+        ${free > 0 ? `<div class="row cta"><a class="btn gold big" href="#take" data-scroll>${I.book} לקחת פרק מ${esc(h.name)}</a></div>`
+          : mine && amb ? `<div class="row cta"><a class="btn gold big" href="#grow" data-scroll>${I.star} להגדיל את החלק שלי</a></div>` : ''}
       </div>
       <div class="arch">
         <div class="crown"><span class="nav"></span><span>החלק של ${esc(h.name)}</span><span class="nav"></span></div>
@@ -671,9 +669,11 @@ export function holderPage({ c, h, base, flash, supporters = [], mine }) {
     </div>
   </section>
   ${mine && amb ? `<section class="band"><div class="wrap"><div class="mine-amb">
+    ${free === 0 ? growBox(c, h, { free, done, size }) : ''}
     <h2 class="h">${I.heart} זה הדף שלך</h2>
     <p>שלחו את הקישור לחברים ולקבוצות. כל מי שנכנס דרכו לוקח מהחלק שלך, ויופיע כאן ברשימת המצטרפים.</p>
     ${shareBox(link, `${c.dedication_type} ${c.names}. לקחתי על עצמי ${amountLabel(c.scheme, size)} תהילים, עזרו לי להשלים:`)}
+    ${free > 0 ? `<details class="grow-more"><summary>${I.star} להגדיל את החלק שלי</summary>${growBox(c, h, { free, done, size })}</details>` : ''}
   </div></div></section>` : ''}
   <section class="band tint">
     <div class="wrap two">
@@ -835,6 +835,33 @@ export const loading = () => `<div class="loading skel" aria-label="טוען">
 export const errorPage = (msg) => `<section class="band"><div class="panel narrow center"><h1 class="t">משהו השתבש</h1><p>${esc(msg)}</p><p><a class="btn" href="#/">לדף הבית</a></p></div></section>`;
 
 export { MAX_AMB_BOOKS };
+
+function ambOptions(c) {
+  const s = scheme(c.scheme); const U = s.units.length;
+  return [
+    ...[1, 2, 3, 5, 10].map((b) => `<option value="b${b}">${b === 1 ? 'ספר שלם' : `${b} ספרים שלמים`}</option>`),
+    ...s.ambUnitCounts.filter((n) => n < U).map((n) => `<option value="u${n}">${amountLabel(c.scheme, n)}</option>`),
+  ].join('');
+}
+
+// השגריר מגדיל את החלק שלו
+function growBox(c, h, { free, done, size }) {
+  const s = scheme(c.scheme); const U = s.units.length;
+  const full = free === 0;
+  const title = done >= size ? 'החלק שלך הושלם! 🎉 ממשיכים?' : full ? 'כל החלק שלך כבר חולק! 🎉' : 'רוצים לקחת עוד?';
+  const text = done >= size ? 'כל הכבוד! אפשר לקחת עוד ספר ולהמשיך עם אותו דף ואותו קישור.'
+    : full ? 'כל הפרקים שלך כבר אצל קוראים. אפשר להגדיל את החלק ולהמשיך לשתף את אותו הקישור.'
+      : 'אפשר להגדיל את החלק שלך בכל רגע. הקישור והדף נשארים אותו דבר.';
+  return `<div class="grow-box${full ? ' hot' : ''}" id="grow">
+    <h3>${I.star} ${title}</h3>
+    <p>${text}</p>
+    <form class="form" data-action="grow:${esc(c.slug)}:${esc(h.id)}">
+      <label>כמה להוסיף?<select name="amount">${ambOptions(c)}<option value="other">מספר אחר…</option></select></label>
+      <label class="other-amt">כמה ${esc(s.many)}? (עד ${U * MAX_AMB_BOOKS})<input name="amount_other" type="number" inputmode="numeric" min="1" max="${U * MAX_AMB_BOOKS}" placeholder="למשל 20"></label>
+      <button class="btn gold">${I.star} להגדיל את החלק שלי</button>
+    </form>
+  </div>`;
+}
 
 // ---------------- נר ותמונה ----------------
 function memorial(c, photo) {
