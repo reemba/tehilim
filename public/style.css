@@ -66,7 +66,7 @@ footer{text-align:center;color:var(--muted);font-size:14px;padding:28px 16px 40p
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
 .lead{color:var(--muted);max-width:56ch;margin:12px 0 20px;font-size:18px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row.center{justify-content:center}
-.cta{margin-top:4px}
+.cta{margin-top:4px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
 .sec{display:flex;align-items:center;gap:8px;font-size:28px;color:var(--blue-deep);margin-bottom:14px}
 .sec .ic{color:var(--gold)}
