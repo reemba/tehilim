@@ -148,8 +148,11 @@ function shelf(c) {
 // שעון ספירה לאחור עד תאריך היעד (האפליקציה מעדכנת אותו כל שנייה)
 export function tickBox(c) {
   const end = new Date(`${c.end_date}T23:59:59`).getTime();
-  const box = (k, l) => `<span><b data-t="${k}">00</b><small>${l}</small></span>`;
-  return `<div class="tick" data-end="${end}" aria-label="הזמן שנשאר עד תאריך היעד">${box('d', 'ימים')}${box('h', 'שעות')}${box('m', 'דקות')}${box('s', 'שניות')}</div>`;
+  return `<div class="tick" data-end="${end}" aria-label="הזמן שנשאר עד תאריך היעד">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg>
+    <span class="tk-d"><b data-t="d">0</b><small>ימים</small></span>
+    <span class="tk-c"><b data-t="h">00</b>:<b data-t="m">00</b>:<b data-t="s">00</b></span>
+    <small class="tk-l">עד תאריך היעד</small></div>`;
 }
 export function progressBlock(c, recent = []) {
   const U = perBook(c.scheme);
@@ -165,7 +168,7 @@ export function progressBlock(c, recent = []) {
       <p class="prog-n"><b>${fullBooks}</b> ${fullBooks === 1 ? 'ספר שלם נסגר' : 'ספרים שלמים נסגרו'} מתוך <b>${c.goal_books}</b>${partial > 0 ? ` · ועוד ${partial === 1 ? `${scheme(c.scheme).one} אחד` : `${partial} ${scheme(c.scheme).many}`} בספרים הפתוחים` : ''}</p>
       ${ms ? `<p class="ms">${I.flag} ${esc(ms.text)}</p>` : ''}
       ${(() => { const cd = countdown(c); return cd && !cd.ended && !(r >= 100) ? tickBox(c) : ''; })()}
-      ${(() => { const cd = countdown(c); return cd && !(r >= 100) ? `<p class="cd${cd.urgent ? ' urgent' : ''}">${I.clock}<span><b>${esc(cd.text)}</b>${cd.pace ? ` · ${esc(cd.pace)}` : ''}</span></p>` : ''; })()}
+      ${(() => { const cd = countdown(c); if (!cd || r >= 100) return ''; if (cd.ended) return `<p class="cd">${I.clock}<span><b>${esc(cd.text)}</b></span></p>`; return cd.pace ? `<p class="cd${cd.urgent ? ' urgent' : ''}">${I.flag}<span>${cd.urgent ? `<b>${esc(cd.text)}</b> · ` : ''}${esc(cd.pace)}</span></p>` : ''; })()}
       ${today ? `<p class="live"><span class="dot"></span>${today === 1 ? 'מישהו הצטרף' : `${today} הצטרפו`} ב־24 השעות האחרונות</p>` : ''}
     </div>
     ${shelf(c)}
@@ -607,16 +610,19 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
     const p = h.size ? Math.min(100, (h.done / h.size) * 100) : 0;
     const full = h.size && h.done >= h.size;
     const href = `#/c/${esc(c.slug)}/a/${esc(id)}`;
+    const segN = Math.min(h.size || 1, 30); const segD = full ? segN : Math.floor((h.done / (h.size || 1)) * segN);
+    const segs = Array.from({ length: segN }, (_, k) => `<i${k < segD ? ' class="on"' : ''}></i>`).join('');
     return `<div class="ambc${full ? ' full' : ''}${i >= 6 ? ' more' : ''}">
-      <a class="ambc-h" href="${href}">${avatar(h.name)}<span class="grow"><b>${esc(h.name)}</b>
-        <small>${h.done && i < 3 ? `${MEDAL[i]} ` : ''}${h.people ? (h.people === 1 ? 'קורא אחד הצטרף' : `${h.people} קוראים הצטרפו`) : 'מחכה לקוראים הראשונים'}</small></span></a>
-      <div class="ambc-bar"><span style="width:${p}%"></span><em style="--p:${Math.max(7, Math.min(93, p))}%">${full ? '✓' : `${Math.floor(p)}%`}</em></div>
-      <p class="ambc-n"><b>${h.done}</b> <span>${esc(s.many)} נאמרו מתוך ${h.size}</span></p>
-      <div class="ambc-act">${full ? '<span class="ok">החלק הושלם. יישר כוח!</span>' : `<a class="btn gold sm" href="${href}">${I.book} לקחת פרק אצלו/ה</a>`}<a class="btn line sm" href="${href}">לדף השגריר ←</a></div>
+      <a class="ambc-h" href="${href}"><span class="ambc-ring" style="--p:${p}">${avatar(h.name)}</span>
+        <span class="grow"><b>${h.done && i < 3 ? `${MEDAL[i]} ` : ''}${esc(h.name)}</b>
+          <small>${h.done} מתוך ${h.size} ${esc(s.many)} נאמרו · ${h.people ? (h.people === 1 ? 'קורא אחד' : `${h.people} קוראים`) : 'עוד אין קוראים'}</small></span>
+        <span class="ambc-pc">${full ? '✓' : `${Math.floor(p)}%`}</span></a>
+      <div class="ambc-seg" aria-hidden="true">${segs}</div>
+      ${full ? '<p class="ambc-ok">החלק הושלם. יישר כוח!</p>' : `<a class="ambc-go" href="${href}">${I.book} לקחת פרק מהחלק של ${esc(h.name)}</a>`}
     </div>`;
   }).join('');
   const ambMore = ambs.length > 6 ? `<button class="btn line wide" data-amball>להציג את כל ${ambs.length} השגרירים</button>` : '';
-  const ambJoin = `<a class="ambc-new" href="#amb-form" data-scroll>${I.star}<span><b>רוצים יעד אישי?</b><small>פתחו דף שגריר משלכם, שתפו עם החברים ותראו כמה פרקים נאמרו דרככם</small></span></a>`;
+  const ambJoin = `<a class="ambc-new" href="#amb-form" data-scroll>${I.people}<span><b>יש לכם חברים שיצטרפו?</b><small>קחו חלק מהגיוס על שמכם, שלחו להם את הקישור, וכל פרק שהם אומרים נספר אצלכם</small></span></a>`;
 
 
   const ambOpts = ambOptions(c);

@@ -105,7 +105,7 @@ function tick() {
   for (const el of document.querySelectorAll('.tick[data-end]')) {
     const left = Math.max(0, Number(el.dataset.end) - Date.now()) / 1000;
     const val = { d: Math.floor(left / 86400), h: Math.floor(left / 3600) % 24, m: Math.floor(left / 60) % 60, s: Math.floor(left) % 60 };
-    for (const b of el.querySelectorAll('[data-t]')) b.textContent = String(val[b.dataset.t]).padStart(2, '0');
+    for (const b of el.querySelectorAll('[data-t]')) b.textContent = b.dataset.t === 'd' ? String(val.d) : String(val[b.dataset.t]).padStart(2, '0');
   }
 }
 setInterval(tick, 1000);
