@@ -813,3 +813,26 @@ data.onUser((u) => {
 document.addEventListener('change', (e) => { if (e.target.matches('[data-lang]')) setLang(e.target.value); });
 window.addEventListener('hashchange', () => { closeModal(); closeSheet(); render(); });
 render();
+
+// ---------- עדכון אוטומטי ----------
+// לשונית שנשארה פתוחה (או דף שנשמר במטמון) עלולה להציג גרסה ישנה. כשחוזרים לאתר בודקים
+// אם יצאה גרסה חדשה, ואם כן טוענים אותה, כל עוד המשתמש לא באמצע הקלדה.
+const myVer = (document.querySelector('script[src*="app.js"]')?.getAttribute('src') || '').match(/v=(\w+)/)?.[1];
+let lastCheck = 0;
+async function checkUpdate() {
+  if (!myVer || Date.now() - lastCheck < 60000) return;
+  lastCheck = Date.now();
+  try {
+    const html = await (await fetch(`./?vc=${Date.now()}`, { cache: 'no-store' })).text();
+    const ver = html.match(/app\.js\?v=(\w+)/)?.[1];
+    const typing = document.activeElement?.matches?.('input, textarea, select');
+    // לא לטעון שוב ושוב את אותה גרסה, אם השרת עוד מחזיר עמוד ישן
+    let tried = ''; try { tried = sessionStorage.getItem('tehillim-upd') || ''; } catch { /* אין אחסון */ }
+    if (ver && ver !== myVer && !typing && tried !== ver) {
+      try { sessionStorage.setItem('tehillim-upd', ver); } catch { /* אין אחסון */ }
+      location.reload();
+    }
+  } catch { /* אין רשת */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setTimeout(checkUpdate, 3000);
