@@ -167,7 +167,18 @@ async function paintShare() {
   await drawShareImage(cv, { c, photo, link: `${BASE}/c/${c.slug}`, pct, line2, cd: cd && !cd.ended ? `⏳ ${cd.text}` : '' });
 }
 const shareText = (c) => `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:\n${BASE}/c/${c.slug}`;
+let ambObs = null;
+function ambStickWatch() {
+  ambObs?.disconnect(); ambObs = null;
+  const st = document.querySelector('.amb-stick'); const pr = document.querySelector('.sky [data-prog]');
+  if (!st || !pr || !('IntersectionObserver' in window)) return;
+  const ded = document.querySelector('.ded');
+  st.style.top = `${ded ? ded.offsetHeight : 0}px`;
+  ambObs = new IntersectionObserver(([e]) => st.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0));
+  ambObs.observe(pr);
+}
 function stickyWatch() {
+  ambStickWatch();
   stickyObs?.disconnect();
   const st = document.querySelector('.sticky-cta'); const tk = document.getElementById('take');
   if (!st || !tk || !('IntersectionObserver' in window)) return;

@@ -570,7 +570,13 @@ export function whoBlock(c, readers = [], recent = []) {
   const today = readers.filter((r) => Date.now() - r.joined < 864e5).length;
   const U = s.units.length; const goal = c.goal_books * U;
   const ms = nextMilestone(c);
-  const rows = list.map((r) => {
+  const rows = whoRows(c, list);
+  const more = c.people - list.length;
+  const left = goal - c.done_units;
+  return whoWrap(c, rows, more, left, ms, s, today, recent);
+}
+export function whoRows(c, list) {
+  return list.map((r) => {
     const n = r.units.length;
     const st = r.done === n ? `<span class="wst ok">🏅 ${n === 1 ? 'נאמר' : 'סיים/ה הכול'}</span>`
       : r.done ? `<span class="wst">✓ ${r.done} מתוך ${n}</span>` : '<span class="wst live"><i></i>קורא/ת עכשיו</span>';
@@ -579,8 +585,8 @@ export function whoBlock(c, readers = [], recent = []) {
         <span class="who-what"><span class="wch">${esc(unitsSummary(c.scheme, r.units.map((x) => x.u)))}</span>${st}</span>
         ${r.holderName ? `<small class="muted">דרך ${esc(r.holderName)}</small>` : ''}</span></li>`;
   }).join('');
-  const more = c.people - list.length;
-  const left = goal - c.done_units;
+}
+function whoWrap(c, rows, more, left, ms, s, today, recent) {
   return `<div class="who">
     <div class="who-head"><h2 class="sec">מי כבר בפנים</h2>
       ${c.people ? `<span class="who-cnt"><b>${c.people}</b> לקחו חלק${today ? ` · <em>${today} היום</em>` : ''}</span>` : ''}</div>
@@ -745,8 +751,33 @@ function dayPick() {
   return `<div class="day-n"><p>איזה יום? (החלוקה לימי השבוע)</p><div class="days">${chips}</div>
     <small class="muted">אם היום הזה כבר נלקח, תקבלו אותו מהספר הבא.</small></div>`;
 }
+// מדליונים של כמויות עם משמעות (בגיוס לפי פרקים)
+const MEDALLIONS = [
+  { n: 1, big: '1', lbl: 'פרק אחד', sub: 'כל פרק נספר' },
+  { n: 10, big: '10', lbl: '10 פרקים', sub: 'כנגד עשרה לשונות שבח' },
+  { n: 18, big: 'חי', lbl: '18 פרקים', sub: 'חי פרקים, לחיים' },
+  { n: 36, big: 'ל״ו', lbl: '36 פרקים', sub: 'כנגד ל״ו צדיקים' },
+];
+function medallions(max, dayOk) {
+  const ms = MEDALLIONS.filter((m) => m.n <= max);
+  const tile = (val, big, lbl, sub, on) => `<label class="mdl"><input type="radio" name="count" value="${val}" ${on ? 'checked' : ''}>
+      <span class="mdl-c"><b>${big}</b></span><span class="mdl-l">${lbl}</span><small>${sub}</small></label>`;
+  return `<div class="mdls">${ms.map((m, i) => tile(m.n, m.big, m.lbl, m.sub, i === 0)).join('')}
+    ${dayOk ? tile('day', 'יום', 'יום שלם', 'לפי ימי השבוע') : ''}
+    ${max > 1 ? tile('other', '…', 'מספר אחר', `עד ${max} פרקים`, !ms.length) : ''}</div>`;
+}
 function takeForm(action, s, max) {
   const dayOk = s.key === 'chapters' && action.endsWith(`:${OPEN}`);
+  if (s.key === 'chapters') {
+    return `<form class="form" data-action="${esc(action)}">
+    ${nameField()}
+    <fieldset><legend>כמה פרקים תיקחו?</legend>${medallions(max, dayOk)}
+      ${max > 1 ? `<label class="other-n">כמה פרקים? (עד ${max})<input name="count_other" type="number" inputmode="numeric" min="1" max="${max}" placeholder="למשל 7"></label>` : ''}
+      ${dayOk ? dayPick() : ''}
+    </fieldset>
+    <button class="btn">קבלת החלק שלי</button>
+  </form>`;
+  }
   const counts = s.readerCounts.filter((n) => n <= max);
   const chips = counts.map((n, i) =>
     `<label class="chip"><input type="radio" name="count" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n === 1 ? `${s.one} אחד` : `${n} ${s.many}`}</span></label>`).join('');
@@ -790,12 +821,16 @@ export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
     </div>`).join('');
 
   const goalAll = c.goal_books * U;
-  const sup = supporters.slice(0, 40).map((x) => `<li class="${x.state}">
-      <span class="av" aria-hidden="true">${esc([...x.name][0] || '·')}</span>
-      <span class="grow"><b>${esc(x.name)}</b><small>לקח/ה ${esc(amountLabel(c.scheme, x.units.length))} · ${esc(agoTxt(x.joined))}</small></span>
-      <span class="sup-st">${x.state === 'done' ? '✓ סיים/ה' : `${x.done}/${x.units.length}`}</span></li>`).join('');
 
-  return `${dedBar(c)}
+  const supRows = whoRows(c, supporters.slice(0, 40).map((x) => ({ ...x, holderName: null })));
+  const stick = `<div class="amb-stick" aria-hidden="true">
+    <span class="ambc-ring" style="--p:${r}">${avatar(h.name)}</span>
+    <span class="grow"><b>${esc(h.name)}</b><span class="st-bar"><i style="width:${r}%"></i></span>
+      <small>${done} מתוך ${size} ${esc(s.many)} נאמרו · ${h.people} הצטרפו</small></span>
+    <span class="st-pc">${Math.floor(r)}%</span>
+    ${free > 0 ? `<a class="btn gold sm" href="#take" data-scroll tabindex="-1">לקחת</a>` : ''}
+  </div>`;
+  return `${dedBar(c)}${amb ? stick : ''}
   ${flash ? `<p class="flash">${esc(flash)}</p>` : ''}
   <section class="sky">
     <div class="wrap hero">
@@ -837,6 +872,12 @@ export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
     ${shareBox(link, `${c.dedication_type} ${c.names}. לקחתי על עצמי ${amountLabel(c.scheme, size)} תהילים, עזרו לי להשלים:`)}
     ${free > 0 ? `<details class="grow-more"><summary>${I.star} להגדיל את החלק שלי</summary>${growBox(c, h, { free, done, size })}</details>` : ''}
   </div></div></section>` : ''}
+  <section class="band"><div class="wrap"><div class="who amb-sups">
+    <div class="who-head"><h2 class="sec">${I.people} הצטרפו דרך ${esc(h.name)}</h2>
+      ${supporters.length ? `<span class="who-cnt"><b>${supporters.length}</b> קוראים · <em>${done} ${esc(s.many)} נאמרו</em></span>` : ''}</div>
+    ${supRows ? `<ul class="who-list">${supRows}</ul>${supporters.length > 40 ? `<p class="who-more">ועוד ${supporters.length - 40} ✨</p>` : ''}`
+      : `<p class="muted">עדיין אף אחד. ${free > 0 ? 'היו הראשונים לקחת פרק מהחלק הזה!' : ''}</p>`}
+  </div></div></section>
   <section class="band tint">
     <div class="wrap two">
       <div class="card" id="take">
@@ -845,12 +886,12 @@ export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
         ${free > 0 ? takeForm(`take:${c.slug}:${h.id}`, s, Math.min(free, U))
           : `<p>כל החלק של ${esc(h.name)} כבר חולק. אפשר <a href="#/c/${esc(c.slug)}">לקחת חלק מהגיוס הכללי</a>.</p>`}
       </div>
-      <div class="card">
-        <span class="sic gold">${I.people}</span>
-        <h2>הצטרפו דרך ${esc(h.name)}${supporters.length ? ` <small class="muted">(${supporters.length})</small>` : ''}</h2>
-        ${sup ? `<ul class="sups">${sup}</ul>` : '<p class="muted">עדיין אף אחד. היו הראשונים!</p>'}
-        ${mine && amb ? '' : `<h3 class="h" style="margin-top:18px">${I.share} שיתוף הדף</h3>${shareBox(link, `${c.dedication_type} ${c.names}. קחו חלק בתהילים מהחלק של ${h.name}:`)}`}
-      </div>
+      ${mine && amb ? '' : `<div class="card">
+        <span class="sic gold">${I.share}</span>
+        <h2>שיתוף הדף</h2>
+        <p class="muted">כל מי שייכנס מהקישור הזה ייקח מהחלק של ${esc(h.name)}.</p>
+        ${shareBox(link, `${c.dedication_type} ${c.names}. קחו חלק בתהילים מהחלק של ${h.name}:`)}
+      </div>`}
     </div>
   </section>${free > 0 ? stickyCta() : ''}${pickSheet(c)}`;
 }
