@@ -892,7 +892,7 @@ export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
   <section class="sky">
     <div class="wrap hero">
       <div>
-        <a class="amb-ded" href="#/c/${esc(c.slug)}"><span class="dh-ic" aria-hidden="true">${(DED_ICON[c.dedication_type] || I.star) === 'ner' ? NER_MINI : (DED_ICON[c.dedication_type] || I.star)}</span><span>${T("גיוס תהילים")} ${esc(T(c.dedication_type))} <b>${esc(c.names)}</b></span></a>
+        <a class="dh-link" href="#/c/${esc(c.slug)}">${dedHero(c)}</a>
         <div class="amb-head">
           <span class="amb-av" aria-hidden="true">${esc([...h.name][0] || '·')}</span>
           <div><span class="amb-role">${amb ? `${I.star} ${T("שגריר/ה בגיוס")}` : T('המאגר הכללי')}</span><h1>${esc(hn(h.name))}</h1></div>
