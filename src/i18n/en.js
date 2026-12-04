@@ -636,5 +636,6 @@ export default {
 "לשתף את האתר": "Share the site",
 "מכירים מישהו שרוצה לפתוח גיוס?": "Know someone who wants to start a campaign?",
 "שלחו לו את האתר. פותחים גיוס בכמה דקות, בחינם.": "Send them the site. Starting a campaign takes a few minutes and is free.",
-"אתר לגיוס תהילים: פותחים גיוס לרפואה, להצלחה או לעילוי נשמה, וכל אחד קורא את החלק שלו.": "A site for Tehillim campaigns: start a campaign for healing, success or in memory of a loved one, and everyone reads their part."
+"אתר לגיוס תהילים: פותחים גיוס לרפואה, להצלחה או לעילוי נשמה, וכל אחד קורא את החלק שלו.": "A site for Tehillim campaigns: start a campaign for healing, success or in memory of a loved one, and everyone reads their part.",
+"בלי תאריך יעד": "No target date"
 };

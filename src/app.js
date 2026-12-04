@@ -664,6 +664,12 @@ document.addEventListener('click', async (e) => {
     try { const n = await data.resetReader(lastReaders.c.slug, rr.dataset.rreset); bust(); toast(T('אופסו {0}', [n])); render(); } catch (err) { rr.disabled = false; alert(err.message); }
     return;
   }
+  const cd = e.target.closest('[data-clear-date]');
+  if (cd) {
+    e.preventDefault();
+    const inp = cd.closest('label').querySelector('input[name=end_date]'); inp.value = ''; cd.hidden = true;
+    return;
+  }
   const rq = e.target.closest('[data-reset-ask],[data-reset-cancel]');
   if (rq) {
     const box = rq.closest('.rs-all'); const ask = rq.hasAttribute('data-reset-ask');
@@ -843,7 +849,10 @@ data.onUser((u) => {
   if ((u?.uid || null) !== shownUid) render();
 });
 
-document.addEventListener('change', (e) => { if (e.target.matches('[data-lang]')) setLang(e.target.value); });
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-lang]')) setLang(e.target.value);
+  if (e.target.matches('input[name=end_date]')) { const b = e.target.closest('label')?.querySelector('[data-clear-date]'); if (b) b.hidden = !e.target.value; }
+});
 window.addEventListener('hashchange', () => { closeModal(); closeSheet(); render(); });
 render();
 

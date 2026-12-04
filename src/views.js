@@ -262,7 +262,8 @@ function goalFields(v) {
   return `
       <div class="row2">
         <label>${T("יעד: כמה ספרים שלמים?")}<input name="goal_books" type="number" inputmode="numeric" min="1" max="1000" required value="${esc(v.goal_books || 10)}"></label>
-        <label>${T("תאריך יעד (לא חובה)")}<input name="end_date" type="date" value="${esc(v.end_date)}"></label>
+        <label>${T("תאריך יעד (לא חובה)")}<input name="end_date" type="date" value="${esc(v.end_date)}">
+          <button type="button" class="linkbtn clr-date" data-clear-date ${v.end_date ? '' : 'hidden'}>✕ ${T("בלי תאריך יעד")}</button></label>
       </div>
       <label>${T("כמה מילים (לא חובה)")}<textarea name="description" rows="3" maxlength="2000">${esc(v.description)}</textarea></label>`;
 }
@@ -346,7 +347,8 @@ export function editPage(c, err = '', v = c, photo = null) {
         <p class="muted small">${T("עד עכשיו נאמרו {0}, והיעד הנוכחי הוא {1} ספרים.", [c.done_units < U ? `${c.done_units} ${esc(scheme(c.scheme).many)}` : `${doneB} ${T("ספרים")}`, c.goal_books])}</p>
       </div>
       ${detailFields(v)}
-      <div class="row2"><label>${T("תאריך יעד (לא חובה)")}<input name="end_date" type="date" value="${esc(v.end_date)}"></label></div>
+      <div class="row2"><label>${T("תאריך יעד (לא חובה)")}<input name="end_date" type="date" value="${esc(v.end_date)}">
+        <button type="button" class="linkbtn clr-date" data-clear-date ${v.end_date ? '' : 'hidden'}>✕ ${T("בלי תאריך יעד")}</button></label></div>
       <label>${T("כמה מילים (לא חובה)")}<textarea name="description" rows="3" maxlength="2000">${esc(v.description)}</textarea></label>
       <p class="muted small">${T("שיטת החלוקה ({0}) נשארת קבועה, כי כבר חולקו לפיה חלקים.", [esc(scheme(c.scheme).title)])}</p>
       <div class="row">
