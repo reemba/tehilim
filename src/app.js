@@ -7,7 +7,8 @@ const shareMod = () => import('./share.js');
 const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500));
 
 const app = document.getElementById('app');
-const BASE = `${location.origin}${location.pathname}#`;
+// הפרמטר s בקישורי השיתוף: כתובת חדשה, כדי שוואטסאפ ייצור תצוגה מקדימה טריה (עם התמונה) ולא ישתמש בישנה ששמר
+const BASE = `${location.origin}${location.pathname}?s=2#`;
 const clean = (s, m) => String(s ?? '').trim().slice(0, m);
 const intIn = (x, a, b) => { const n = Number.parseInt(x, 10); return Number.isInteger(n) && n >= a && n <= b ? n : null; };
 
