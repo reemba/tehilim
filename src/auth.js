@@ -1,3 +1,4 @@
+import { LANG } from './i18n.js';
 // ההתחברות עם גוגל. נטענת רק כשצריך (פותחי גיוסים ומנהל), כדי שהאתר ייפתח מהר לכל השאר.
 import {
   initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence,
@@ -9,7 +10,7 @@ let auth;
 export function init(app, local, cb) {
   // בלי טעינה מוקדמת של חלון ההתחברות של גוגל: הוא נטען רק בלחיצה על "כניסה"
   auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
-  auth.languageCode = 'he';
+  auth.languageCode = LANG;
   if (local) {
     connectAuthEmulator(auth, `http://${location.hostname}:9099`, { disableWarnings: true });
     // לבדיקות בלבד: התחברות מדומה במחשב המקומי

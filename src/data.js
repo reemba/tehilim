@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
 import { perBook, MAX_AMB_BOOKS } from './units.js';
+import { T } from './i18n.js';
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -66,10 +67,10 @@ export async function signIn() {
     await m.popup();
   } catch (e) {
     if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
-    if (e.code === 'auth/popup-blocked') throw new UserError('הדפדפן חסם את חלון ההתחברות. אפשרו חלונות קופצים ונסו שוב.');
-    if (e.code === 'auth/unauthorized-domain') throw new UserError('ההתחברות עוד לא הופעלה לכתובת הזו של האתר (auth/unauthorized-domain).');
-    if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/configuration-not-found') throw new UserError(`ההתחברות עם גוגל עוד לא הופעלה ב-Firebase (${e.code}).`);
-    throw new UserError(`ההתחברות לא הצליחה (${e.code || e.message}). אם פתחתם מתוך וואטסאפ, נסו לפתוח את האתר בדפדפן רגיל.`);
+    if (e.code === 'auth/popup-blocked') throw new UserError(`${T("הדפדפן חסם את חלון ההתחברות. אפשרו חלונות קופצים ונסו שוב.")}`);
+    if (e.code === 'auth/unauthorized-domain') throw new UserError(`${T("ההתחברות עוד לא הופעלה לכתובת הזו של האתר (auth/unauthorized-domain).")}`);
+    if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/configuration-not-found') throw new UserError(`${T("ההתחברות עם גוגל עוד לא הופעלה ב-Firebase ({0}).", [e.code])}`);
+    throw new UserError(`${T("ההתחברות לא הצליחה ({0}). אם פתחתם מתוך וואטסאפ, נסו לפתוח את האתר בדפדפן רגיל.", [e.code || e.message])}`);
   }
 }
 export const signOut = async () => { const m = authMod || await loadAuth(); return m.out(); };
@@ -146,7 +147,7 @@ export async function recentJoins(slug) {
 
 // ---------- יצירה וניהול ----------
 export async function createCampaign(f) {
-  if (!user) throw new UserError('כדי לפתוח גיוס צריך להתחבר.');
+  if (!user) throw new UserError(`${T("כדי לפתוח גיוס צריך להתחבר.")}`);
   const slug = rid(7);
   await setDoc(campRef(slug), {
     title: f.title, dedication_type: f.dedication_type, names: f.names, description: f.description,
@@ -227,10 +228,10 @@ export async function createAmbassador(slug, { name, message, n, wholeBooks }) {
   await withRetry(() => runTransaction(db, async (t) => {
     const cref = campRef(slug);
     const cs = await t.get(cref);
-    if (!cs.exists()) throw new UserError('הגיוס לא נמצא');
+    if (!cs.exists()) throw new UserError(`${T("הגיוס לא נמצא")}`);
     const c = cs.data();
     const U = perBook(c.scheme);
-    if (n < 1 || n > U * MAX_AMB_BOOKS) throw new UserError('כמות לא תקינה');
+    if (n < 1 || n > U * MAX_AMB_BOOKS) throw new UserError(`${T("כמות לא תקינה")}`);
     let start = c.next_unit;
     const gap = wholeBooks && start % U ? U - (start % U) : 0;
     const campUpdate = {};
@@ -263,10 +264,10 @@ export async function growAmbassador(slug, id, { n, wholeBooks }) {
   await withRetry(() => runTransaction(db, async (t) => {
     const cref = campRef(slug); const href = holderRef(slug, id);
     const [cs, hs] = [await t.get(cref), await t.get(href)];
-    if (!cs.exists() || !hs.exists() || hs.data().kind !== 'amb') throw new UserError('השגריר לא נמצא');
+    if (!cs.exists() || !hs.exists() || hs.data().kind !== 'amb') throw new UserError(`${T("השגריר לא נמצא")}`);
     const c = cs.data(); const h = hs.data();
     const U = perBook(c.scheme);
-    if (n < 1 || n > U * MAX_AMB_BOOKS) throw new UserError('כמות לא תקינה');
+    if (n < 1 || n > U * MAX_AMB_BOOKS) throw new UserError(`${T("כמות לא תקינה")}`);
     let start = c.next_unit;
     const gap = wholeBooks && start % U ? U - (start % U) : 0;
     const open = gap ? await t.get(holderRef(slug, OPEN)) : null;
@@ -297,9 +298,9 @@ export async function take(slug, h, { name, count, want, day }) {
     const cref = campRef(slug);
     const href = holderRef(slug, h);
     const [cs, hs] = [await t.get(cref), await t.get(href)];
-    if (!cs.exists()) throw new UserError('הגיוס לא נמצא');
+    if (!cs.exists()) throw new UserError(`${T("הגיוס לא נמצא")}`);
     const c = cs.data();
-    if (!hs.exists() && h !== OPEN) throw new UserError('השגריר לא נמצא');
+    if (!hs.exists() && h !== OPEN) throw new UserError(`${T("השגריר לא נמצא")}`);
     const holder = hs.exists() ? hs.data() : null;
     const now = Date.now();
 
@@ -319,7 +320,7 @@ export async function take(slug, h, { name, count, want, day }) {
         const us = day.map((ch) => b * U + ch - 1);
         if (us.every(ok)) units = us;
       }
-      if (!units) throw new UserError('היום הזה כבר נלקח בכל הספרים של הגיוס. אפשר לבחור יום אחר.');
+      if (!units) throw new UserError(`${T("היום הזה כבר נלקח בכל הספרים של הגיוס. אפשר לבחור יום אחר.")}`);
       const max = Math.max(...units);
       if (max >= c.next_unit) grow = { s: c.next_unit, n: max - c.next_unit + 1 };
       picked.push(...units);
@@ -328,11 +329,11 @@ export async function take(slug, h, { name, count, want, day }) {
       // פרק מסוים שנבחר מהרשת
       if (want < c.next_unit) {
         const mine = holder && holder.ranges.some((r) => want >= r.s && want < r.s + r.n);
-        if (!mine) throw new UserError('הפרק הזה כבר לא פנוי. בחרו פרק אחר.');
+        if (!mine) throw new UserError(`${T("הפרק הזה כבר לא פנוי. בחרו פרק אחר.")}`);
         const st = unitState(holder, want, now);
-        if (st.s !== 'free' && st.s !== 'expired') throw new UserError('מישהו כבר לקח את הפרק הזה ממש עכשיו. בחרו פרק אחר.');
+        if (st.s !== 'free' && st.s !== 'expired') throw new UserError(`${T("מישהו כבר לקח את הפרק הזה ממש עכשיו. בחרו פרק אחר.")}`);
       } else {
-        if (h !== OPEN) throw new UserError('הפרק הזה כבר לא פנוי. בחרו פרק אחר.');
+        if (h !== OPEN) throw new UserError(`${T("הפרק הזה כבר לא פנוי. בחרו פרק אחר.")}`);
         // הפרקים שבדרך עוברים למאגר הכללי, כדי שלא יישארו חורים
         grow = { s: c.next_unit, n: want - c.next_unit + 1 };
       }
@@ -347,7 +348,7 @@ export async function take(slug, h, { name, count, want, day }) {
     }
     if (!day && want === undefined && picked.length < count) {
       if (h !== OPEN) {
-        if (!picked.length) throw new UserError('כל החלק של השגריר כבר חולק. אפשר לקחת מהגיוס הכללי.');
+        if (!picked.length) throw new UserError(`${T("כל החלק של השגריר כבר חולק. אפשר לקחת מהגיוס הכללי.")}`);
       } else {
         const need = count - picked.length;
         grow = { s: c.next_unit, n: need };
@@ -391,13 +392,13 @@ export async function swapUnit(full, old) {
     const cref = campRef(slug);
     const mref = doc(cref, 'commitments', token);
     const ms_ = await t.get(mref);
-    if (!ms_.exists()) throw new UserError('לא נמצא');
+    if (!ms_.exists()) throw new UserError(`${T("לא נמצא")}`);
     const cm = ms_.data();
     const href = holderRef(slug, cm.holder);
     const [cs, hs] = [await t.get(cref), await t.get(href)];
     const c = cs.data(); const holder = hs.data();
     const e = holder.u?.[old];
-    if (!cm.units.includes(old) || !e || e.c !== token || e.s === 'd') throw new UserError('אפשר להחליף רק חלק שעוד לא סומן.');
+    if (!cm.units.includes(old) || !e || e.c !== token || e.s === 'd') throw new UserError(`${T("אפשר להחליף רק חלק שעוד לא סומן.")}`);
     const now = Date.now();
     let pick = null;
     for (const u of holderUnits(holder)) {
@@ -407,7 +408,7 @@ export async function swapUnit(full, old) {
     }
     let grow = null;
     if (pick === null) {
-      if (holder.kind !== 'open') throw new UserError('אין עוד חלק פנוי אצל השגריר להחלפה.');
+      if (holder.kind !== 'open') throw new UserError(`${T("אין עוד חלק פנוי אצל השגריר להחלפה.")}`);
       grow = { s: c.next_unit, n: 1 };
       pick = c.next_unit;
     }
@@ -458,7 +459,7 @@ export async function markDone(full, only) {
     const cref = campRef(slug);
     const mref = doc(cref, 'commitments', token);
     const ms_ = await t.get(mref);
-    if (!ms_.exists()) throw new UserError('לא נמצא');
+    if (!ms_.exists()) throw new UserError(`${T("לא נמצא")}`);
     const cm = ms_.data();
     const href = holderRef(slug, cm.holder);
     const [cs, hs] = [await t.get(cref), await t.get(href)];
@@ -522,7 +523,7 @@ export async function setPhoto(slug, img) {
     if (img) await setDoc(photoRef(slug), { img, updated_at: serverTimestamp() });
     else await deleteDoc(photoRef(slug));
   } catch (e) {
-    if (e?.code === 'permission-denied') throw new UserError('שמירת התמונה נחסמה. כנראה שכללי האבטחה החדשים עוד לא פורסמו.');
+    if (e?.code === 'permission-denied') throw new UserError(`${T("שמירת התמונה נחסמה. כנראה שכללי האבטחה החדשים עוד לא פורסמו.")}`);
     throw e;
   }
 }

@@ -1,5 +1,6 @@
 // קוד סריקה ותמונת שיתוף לגיוס
 import qrcode from 'qrcode-generator';
+import { T, LANG } from './i18n.js';
 
 function makeQr(text) {
   const q = qrcode(0, 'M');
@@ -13,7 +14,7 @@ export function qrSvg(text) {
   const q = makeQr(text); const n = q.getModuleCount();
   let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + 4} ${r + 4}h1v1h-1z`;
-  return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="קוד סריקה לגיוס" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#173a74"/></svg>`;
+  return `<svg class="qr" viewBox="0 0 ${n + 8} ${n + 8}" role="img" aria-label="${T("קוד סריקה לגיוס")}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#173a74"/></svg>`;
 }
 
 function drawQr(ctx, text, x, y, size) {
@@ -70,7 +71,7 @@ export async function drawShareImage(cv, { c, photo, link, pct, line2, cd }) {
   cv.width = W; cv.height = H;
   try { await document.fonts.load('900 60px "Frank Ruhl Libre"'); await document.fonts.load('700 30px "Assistant"'); } catch { /* בלי גופן */ }
   const serif = '"Frank Ruhl Libre", serif'; const sans = '"Assistant", sans-serif';
-  ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.direction = LANG === 'he' ? 'rtl' : 'ltr'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
 
   // רקע: שמיים חמים
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -109,11 +110,11 @@ export async function drawShareImage(cv, { c, photo, link, pct, line2, cd }) {
 
   // הקדשה
   ctx.fillStyle = '#9f7419'; ctx.font = `700 40px ${sans}`;
-  ctx.fillText(c.dedication_type, mid, y); y += 74;
+  ctx.fillText(T(c.dedication_type), mid, y); y += 74;
   ctx.fillStyle = '#173a74'; ctx.font = `900 68px ${serif}`;
   for (const l of lines(ctx, c.names, cw - 140, 2)) { ctx.fillText(l, mid, y); y += 80; }
-  if (c.dedication_type === 'לרפואת') { ctx.fillStyle = '#9f7419'; ctx.font = `600 32px ${sans}`; ctx.fillText('בתוך שאר חולי ישראל', mid, y - 18); y += 30; }
-  if (ner) { ctx.fillStyle = '#9f7419'; ctx.font = `600 32px ${sans}`; ctx.fillText('ת.נ.צ.ב.ה', mid, y - 18); y += 30; }
+  if (c.dedication_type === 'לרפואת') { ctx.fillStyle = '#9f7419'; ctx.font = `600 32px ${sans}`; ctx.fillText(`${T("בתוך שאר חולי ישראל")}`, mid, y - 18); y += 30; }
+  if (ner) { ctx.fillStyle = '#9f7419'; ctx.font = `600 32px ${sans}`; ctx.fillText(`${T("ת.נ.צ.ב.ה")}`, mid, y - 18); y += 30; }
 
   // כותרת
   ctx.fillStyle = '#2b2a26'; ctx.font = `700 42px ${serif}`;
@@ -131,7 +132,7 @@ export async function drawShareImage(cv, { c, photo, link, pct, line2, cd }) {
   }
   y += 82;
   ctx.fillStyle = '#9f7419'; ctx.font = `900 64px ${serif}`;
-  ctx.fillText(`${pct > 0 && pct < 1 ? pct.toFixed(1) : Math.floor(pct)}% מהיעד`, mid, y); y += 52;
+  ctx.fillText(`${pct > 0 && pct < 1 ? pct.toFixed(1) : Math.floor(pct)}${T("% מהיעד")}`, mid, y); y += 52;
   ctx.fillStyle = '#5d5a52'; ctx.font = `600 32px ${sans}`;
   if (line2) { ctx.fillText(line2, mid, y); y += 44; }
   if (cd) { ctx.fillStyle = '#b4441e'; ctx.font = `700 32px ${sans}`; ctx.fillText(cd, mid, y); y += 44; }
@@ -141,7 +142,7 @@ export async function drawShareImage(cv, { c, photo, link, pct, line2, cd }) {
   drawQr(ctx, link, mid - qs / 2, qy, qs);
   ctx.strokeStyle = '#e3c27a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(mid - qs / 2 - 8, qy - 8, qs + 16, qs + 16, 18); ctx.stroke();
   ctx.fillStyle = '#173a74'; ctx.font = `800 36px ${sans}`;
-  ctx.fillText('סרקו, קחו פרק והצטרפו', mid, qy + qs + 56);
+  ctx.fillText(`${T("סרקו, קחו פרק והצטרפו")}`, mid, qy + qs + 56);
   return cv;
 }
 

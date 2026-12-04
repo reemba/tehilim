@@ -2,6 +2,7 @@ import * as v from './views.js';
 import * as data from './data.js';
 import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo, amountLabel, dayOf } from './units.js';
 import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
+import { T, LANG, LANGS, LOC, setLang } from './i18n.js';
 const shareMod = () => import('./share.js');
 const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500));
 
@@ -23,8 +24,16 @@ function go(path, msg = '') {
 
 // ---------- טקסט התהילים (נטען פעם אחת) ----------
 let textP = null;
-const getText = () => (textP ||= fetch('tehillim.json').then((r) => { if (!r.ok) throw new Error('הטקסט לא נטען'); return r.json(); })
+const getText = () => (textP ||= fetch('tehillim.json').then((r) => { if (!r.ok) throw new Error(`${T("הטקסט לא נטען")}`); return r.json(); })
   .catch((e) => { textP = null; throw e; }));
+// תרגום אנגלי (JPS 1917, נחלת הכלל) — נטען רק למי שבחר בו
+let textEnP = null;
+const getTextEn = () => (textEnP ||= fetch('tehillim-en.json').then((r) => { if (!r.ok) throw new Error(`${T("הטקסט לא נטען")}`); return r.json(); })
+  .catch((e) => { textEnP = null; throw e; }));
+// שפת הטקסט בקריאה: he / en / both. בממשק העברי תמיד עברית
+const TL_KEY = 'tehillim-tl';
+let tl = 'he';
+try { const s = localStorage.getItem(TL_KEY); if (LANG !== 'he' && ['he', 'en', 'both'].includes(s)) tl = s; } catch { /* אין אחסון */ }
 
 // ---------- גודל גופן בקריאה ----------
 const FS_KEY = 'tehillim-fs';
@@ -48,7 +57,7 @@ function watch(slug) {
       if (pr) { pr.outerHTML = v.progressBlock(c); animateProgress(); tick(); }
       const dd = document.querySelector('.ded');
       if (dd) dd.outerHTML = v.dedBar(c);
-      toast(n === 1 ? '✨ עוד פרק נאמר עכשיו!' : `✨ עוד ${n} פרקים נאמרו עכשיו!`);
+      toast(n === 1 ? `${T("✨ עוד פרק נאמר עכשיו!")}` : `${T("✨ עוד {0} פרקים נאמרו עכשיו!", [n])}`);
     }
     liveDone = c.done_units;
   });
@@ -73,7 +82,7 @@ function startPops(slug, c, readers) {
   const queue = readers.filter((r) => r.units.length).slice(0, 6).map((r) => {
     const sum = v.unitsSummary(c.scheme, r.units.map((x) => x.u));
     const fin = r.done === r.units.length;
-    return { name: r.noName ? 'אנונימי' : r.name, what: fin ? `סיים/ה לקרוא ${sum} ✓` : `לקח/ה ${sum}`, when: fin ? r.lastDone || r.joined : r.joined, via: r.holderName };
+    return { name: r.noName ? 'אנונימי' : r.name, what: fin ? `${T("סיים/ה לקרוא {0} ✓", [sum])}` : `${T("לקח/ה")} ${sum}`, when: fin ? r.lastDone || r.joined : r.joined, via: r.holderName };
   });
   pop = { slug, c, queue, i: 0 };
   pop.timer = setTimeout(tickPop, 6000);
@@ -97,7 +106,7 @@ async function livePop(slug, c) {
   if (!pop || pop.slug !== slug || !popsAllowed(slug)) return;
   const j = await data.latestJoin(slug).catch(() => null);
   if (!j || !pop || pop.slug !== slug) return;
-  showPop({ name: j.name, what: `לקח/ה ${amountLabel(c.scheme, j.n)}`, via: j.holder_name, live: true });
+  showPop({ name: j.name, what: `${T("לקח/ה")} ${amountLabel(c.scheme, j.n)}`, via: j.holder_name, live: true });
 }
 
 // שעון הספירה לאחור
@@ -160,13 +169,13 @@ async function paintShare() {
   const U = perBook(c.scheme); const goal = c.goal_books * U;
   const pct = goal ? Math.min(100, (c.done_units / goal) * 100) : 0;
   const ms = v.nextMilestone(c); const cd = v.countdown(c);
-  const line2 = c.done_units >= U ? `נאמרו ${Math.floor(c.done_units / U)} ספרים מתוך ${c.goal_books}` : ms ? ms.text : `יעד: ${c.goal_books} ספרי תהילים`;
+  const line2 = c.done_units >= U ? `${T("נאמרו {0} ספרים מתוך", [Math.floor(c.done_units / U)])} ${c.goal_books}` : ms ? ms.text : `${T("יעד: {0} ספרי תהילים", [c.goal_books])}`;
   const { drawShareImage, qrSvg } = await shareMod();
   const slot = document.getElementById('qr-slot');
   if (slot) slot.innerHTML = qrSvg(`${BASE}/c/${c.slug}`);
   await drawShareImage(cv, { c, photo, link: `${BASE}/c/${c.slug}`, pct, line2, cd: cd && !cd.ended ? `⏳ ${cd.text}` : '' });
 }
-const shareText = (c) => `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:\n${BASE}/c/${c.slug}`;
+const shareText = (c) => `${T(c.dedication_type)} ${c.names} ${T("– {0}. הצטרפו לגיוס תהילים:\n{1}/c/", [c.title, BASE])}${c.slug}`;
 let ambObs = null;
 function ambStickWatch() {
   ambObs?.disconnect(); ambObs = null;
@@ -189,7 +198,7 @@ function stickyWatch() {
 // השם של המצטרף: שם אמיתי, או "אנונימי" כשביקשו עילום שם. נזכר לפעם הבאה.
 function joinName(f) {
   const anon = !!f.anon; const name = anon ? 'אנונימי' : clean(f.name, 80);
-  if (!name) throw new data.UserError('נא למלא שם, או לסמן "בעילום שם".');
+  if (!name) throw new data.UserError(`${T("נא למלא שם, או לסמן \"בעילום שם\".")}`);
   data.saveMyPrefs(name, anon);
   return name;
 }
@@ -216,10 +225,10 @@ async function render() {
       };
       return v.home(await memo('home', 3 * MIN, data.listCampaigns));
     }
-    if (path === '/reads') { document.title = 'מה קראתי · שותפים בתהילים'; return v.readsPage(data.readLog()); }
+    if (path === '/reads') { document.title = `${T("מה קראתי · שותפים בתהילים")}`; return v.readsPage(data.readLog()); }
     if (path === '/new') {
       await data.needAuth();
-      if (!data.currentUser()) return v.signInPage('פתיחת גיוס תהילים', 'כדי לפתוח גיוס צריך להתחבר עם חשבון גוגל. כך תוכלו לחזור לגיוס, לערוך אותו ולהגדיל את היעד מכל מכשיר.');
+      if (!data.currentUser()) return v.signInPage(`${T("פתיחת גיוס תהילים")}`, `${T("כדי לפתוח גיוס צריך להתחבר עם חשבון גוגל. כך תוכלו לחזור לגיוס, לערוך אותו ולהגדיל את היעד מכל מכשיר.")}`);
       return v.newCampaign();
     }
     if ((m = path.match(/^\/created\/([\w-]+)$/))) {
@@ -229,21 +238,21 @@ async function render() {
     if (path === '/my') {
       await data.needAuth();
       const u = data.currentUser();
-      if (!u) return v.signInPage('הגיוסים שלי', 'התחברו עם חשבון הגוגל שבו פתחתם את הגיוסים, כדי לראות ולנהל אותם.');
+      if (!u) return v.signInPage(`${T("הגיוסים שלי")}`, `${T("התחברו עם חשבון הגוגל שבו פתחתם את הגיוסים, כדי לראות ולנהל אותם.")}`);
       return v.myPage(await data.myCampaigns(), u);
     }
     if (path === '/admin') {
       await data.needAuth();
-      if (!data.currentUser()) return v.signInPage('ניהול האתר', 'הכניסה לניהול האתר היא עם חשבון הגוגל של מנהל האתר.');
-      if (!data.isAdmin()) return v.errorPage('החשבון הזה אינו מנהל האתר.');
+      if (!data.currentUser()) return v.signInPage(`${T("ניהול האתר")}`, `${T("הכניסה לניהול האתר היא עם חשבון הגוגל של מנהל האתר.")}`);
+      if (!data.isAdmin()) return v.errorPage(`${T("החשבון הזה אינו מנהל האתר.")}`);
       return v.adminPage(await data.allCampaigns());
     }
     if ((m = path.match(/^\/edit\/([\w-]+)$/))) {
       const [c] = await Promise.all([data.getCampaign(m[1]), data.needAuth()]);
       if (!c) return v.notFound();
-      if (!data.currentUser()) return v.signInPage('עריכת הגיוס', 'כדי לערוך צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
-      if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לערוך אותו. ודאו שהתחברתם עם אותו חשבון גוגל.');
-      document.title = `עריכה · ${c.title}`;
+      if (!data.currentUser()) return v.signInPage(`${T("עריכת הגיוס")}`, `${T("כדי לערוך צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.")}`);
+      if (!data.canEdit(c)) return v.errorPage(`${T("רק מי שפתח את הגיוס יכול לערוך אותו. ודאו שהתחברתם עם אותו חשבון גוגל.")}`);
+      document.title = `${T("עריכה ·")} ${c.title}`;
       return v.editPage(c, '', c, await data.getPhoto(m[1]));
     }
     if ((m = path.match(/^\/c\/([\w-]+)(?:\/b\/(\d+))?$/))) {
@@ -251,7 +260,7 @@ async function render() {
       const [c, recent, kabs, holders, photo] = await Promise.all([data.getCampaign(s), memo(`j:${s}`, MIN, () => data.recentJoins(s)),
         memo(`k:${s}`, 2 * MIN, () => data.listKabbalot(s).catch(() => [])), memo(`h:${s}`, MIN, () => data.listHolders(s)), memo(`p:${s}`, 5 * MIN, () => data.getPhoto(s))]);
       if (!c) return v.notFound();
-      document.title = `${c.title} · שותפים בתהילים`;
+      document.title = `${c.title} ${T("· שותפים בתהילים")}`;
       data.trackVisit(s);
       const readers = await data.campaignReaders(s, holders, null, { names: false });
       campCtx = { slug: s, c, readers };
@@ -260,18 +269,18 @@ async function render() {
     if ((m = path.match(/^\/share\/([\w-]+)$/))) {
       const [c, photo] = await Promise.all([data.getCampaign(m[1]), memo(`p:${m[1]}`, 5 * MIN, () => data.getPhoto(m[1]))]);
       if (!c) return v.notFound();
-      document.title = `שיתוף · ${c.title}`;
+      document.title = `${T("שיתוף ·")} ${c.title}`;
       shareCtx = { c, photo };
       return v.sharePage(c, BASE);
     }
     if ((m = path.match(/^\/manage\/([\w-]+)$/))) {
       const [c] = await Promise.all([data.getCampaign(m[1]), data.needAuth()]);
       if (!c) return v.notFound();
-      if (!data.currentUser()) return v.signInPage('ניהול ומעקב', 'כדי לראות מי הצטרף צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.');
-      if (!data.canEdit(c)) return v.errorPage('רק מי שפתח את הגיוס יכול לראות את דף הניהול. ודאו שהתחברתם עם אותו חשבון גוגל.');
+      if (!data.currentUser()) return v.signInPage(`${T("ניהול ומעקב")}`, `${T("כדי לראות מי הצטרף צריך להתחבר עם חשבון הגוגל שבו נפתח הגיוס.")}`);
+      if (!data.canEdit(c)) return v.errorPage(`${T("רק מי שפתח את הגיוס יכול לראות את דף הניהול. ודאו שהתחברתם עם אותו חשבון גוגל.")}`);
       const [holders, stats] = await Promise.all([data.listHolders(m[1]), data.getStats(m[1])]);
       lastReaders = { c, readers: await data.campaignReaders(m[1], holders) };
-      document.title = `ניהול · ${c.title}`;
+      document.title = `${T("ניהול ·")} ${c.title}`;
       return v.managePage({ c, holders, readers: lastReaders.readers, stats, base: BASE });
     }
     if ((m = path.match(/^\/c\/([\w-]+)\/a\/([\w-]+)\/m$/))) { location.replace(`#/c/${m[1]}/a/${m[2]}`); return v.loading(); }
@@ -297,11 +306,11 @@ async function render() {
       return cm ? v.minePage(cm, BASE) : v.notFound();
     }
     if ((m = path.match(/^\/r\/([\w.-]+)\/(\d+)$/))) {
-      const [cm, text] = await Promise.all([data.getCommitment(m[1]), getText()]);
+      const [cm, text, en] = await Promise.all([data.getCommitment(m[1]), getText(), tl === 'he' ? null : getTextEn()]);
       const u = Number(m[2]);
       if (!cm || !cm.units.some((x) => x.u === u)) return v.notFound();
       data.rememberToken(m[1]);
-      return v.readPage({ cm, u, text, fs });
+      return v.readPage({ cm, u, text, en, tl, fs });
     }
     return v.notFound();
   };
@@ -332,11 +341,11 @@ async function render() {
 function describeError(e) {
   if (e instanceof data.UserError) return e.message;
   const code = e?.code || '';
-  if (code === 'permission-denied') return `אין הרשאה לקרוא מהמאגר. כנראה שכללי האבטחה עוד לא פורסמו ב-Firebase. (${code})`;
-  if (code === 'resource-exhausted') return 'האתר עמוס מאוד היום והגענו למכסה היומית של המאגר. הכול שמור, ושום פרק לא אבד. נסו שוב מחר בבוקר, אחרי 10:00.';
-  if (code === 'unavailable') return `אין חיבור למאגר הנתונים. בדקו את החיבור לאינטרנט ונסו שוב. (${code})`;
-  if (code === 'failed-precondition') return `המאגר עדיין לא מוכן. (${code}: ${e.message})`;
-  return `לא הצלחנו לטעון את העמוד. (${code || e?.message || 'unknown'})`;
+  if (code === 'permission-denied') return `${T("אין הרשאה לקרוא מהמאגר. כנראה שכללי האבטחה עוד לא פורסמו ב-Firebase. ({0})", [code])}`;
+  if (code === 'resource-exhausted') return `${T("האתר עמוס מאוד היום והגענו למכסה היומית של המאגר. הכול שמור, ושום פרק לא אבד. נסו שוב מחר בבוקר, אחרי 10:00.")}`;
+  if (code === 'unavailable') return `${T("אין חיבור למאגר הנתונים. בדקו את החיבור לאינטרנט ונסו שוב. ({0})", [code])}`;
+  if (code === 'failed-precondition') return `${T("המאגר עדיין לא מוכן. ({0}: {1})", [code, e.message])}`;
+  return `${T("לא הצלחנו לטעון את העמוד. ({0})", [code || e?.message || 'unknown'])}`;
 }
 
 // ---------- טפסים ----------
@@ -350,7 +359,7 @@ async function submit(action, f) {
     goal_books: intIn(f.goal_books, 1, 1000),
     end_date: /^\d{4}-\d{2}-\d{2}$/.test(f.end_date || '') ? f.end_date : null,
   });
-  const MISSING = 'נא למלא שם, כותרת ויעד בין 1 ל־1000 ספרים.';
+  const MISSING = `${T("נא למלא שם, כותרת ויעד בין 1 ל־1000 ספרים.")}`;
   if (action === 'new') {
     const val = { ...details(), scheme: ['chapters', 'month', 'week', 'books'].includes(f.scheme) ? f.scheme : 'chapters' };
     if (!val.title || !val.names || !val.goal_books) return show(v.newCampaign(MISSING, f));
@@ -360,16 +369,16 @@ async function submit(action, f) {
     const val = details();
     if (!val.title || !val.names || !val.goal_books) throw new data.UserError(MISSING);
     await data.updateCampaign(m[1], val);
-    return go(`/c/${m[1]}`, 'השינויים נשמרו.');
+    return go(`/c/${m[1]}`, `${T("השינויים נשמרו.")}`);
   }
   if ((m = action.match(/^kab:([\w-]+)$/))) {
     const text = clean(f.text, 200);
-    if (text.length < 2) throw new data.UserError('נא לכתוב את הקבלה.');
+    if (text.length < 2) throw new data.UserError(`${T("נא לכתוב את הקבלה.")}`);
     const name = f.anon ? null : (clean(f.name, 80) || null);
     await data.addKabbala(m[1], { text, name });
     const form = document.querySelector(`form[data-action="${action}"]`);
-    if (form) form.outerHTML = `<div class="kabbala"><h3>✓ יישר כוח!</h3><p class="center">קיבלת על עצמך: <b>${v.esc(text)}</b><br>שתזכו לקיים בשמחה.</p>
-      ${location.hash.startsWith('#/c/') ? '' : `<p class="center"><a class="btn line sm" href="#/c/${m[1]}#kabbalot">לכל הקבלות בגיוס</a></p>`}</div>`;
+    if (form) form.outerHTML = `<div class="kabbala"><h3>${T("✓ יישר כוח!")}</h3><p class="center">${T("קיבלת על עצמך:")} <b>${v.esc(text)}</b><br>${T("שתזכו לקיים בשמחה.")}</p>
+      ${location.hash.startsWith('#/c/') ? '' : `<p class="center"><a class="btn line sm" href="#/c/${m[1]}#kabbalot">${T("לכל הקבלות בגיוס")}</a></p>`}</div>`;
     confetti(110);
     if (location.hash.startsWith('#/c/')) setTimeout(render, 1600);
     return;
@@ -380,20 +389,20 @@ async function submit(action, f) {
     const name = clean(f.name, 80);
     const am = f.amount === 'other' ? ['', 'u', String(intIn(f.amount_other, 1, U * MAX_AMB_BOOKS) || 0)] : /^([bu])(\d+)$/.exec(f.amount || '');
     const n = am ? (am[1] === 'b' ? Number(am[2]) * U : Number(am[2])) : 0;
-    if (!name || !n || n > U * MAX_AMB_BOOKS) return go(`/c/${m[1]}`, 'נא למלא שם ולבחור כמות.');
+    if (!name || !n || n > U * MAX_AMB_BOOKS) return go(`/c/${m[1]}`, `${T("נא למלא שם ולבחור כמות.")}`);
     const id = await data.createAmbassador(m[1], { name, message: clean(f.message, 300), n, wholeBooks: am[1] === 'b' });
     data.rememberAmb(m[1], id);
-    return go(`/c/${m[1]}/a/${id}`, 'הדף שלכם מוכן! שלחו אותו לחברים, וכאן תראו את ההתקדמות ומי הצטרף דרככם.');
+    return go(`/c/${m[1]}/a/${id}`, `${T("הדף שלכם מוכן! שלחו אותו לחברים, וכאן תראו את ההתקדמות ומי הצטרף דרככם.")}`);
   }
   if ((m = action.match(/^grow:([\w-]+):([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);
     const U = perBook(c.scheme);
     const am = f.amount === 'other' ? ['', 'u', String(intIn(f.amount_other, 1, U * MAX_AMB_BOOKS) || 0)] : /^([bu])(\d+)$/.exec(f.amount || '');
     const n = am ? (am[1] === 'b' ? Number(am[2]) * U : Number(am[2])) : 0;
-    if (!n || n > U * MAX_AMB_BOOKS) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U * MAX_AMB_BOOKS}.`);
+    if (!n || n > U * MAX_AMB_BOOKS) throw new data.UserError(`${T("נא לבחור כמות בין 1 ל־{0}.", [U * MAX_AMB_BOOKS])}`);
     await data.growAmbassador(m[1], m[2], { n, wholeBooks: am[1] === 'b' });
     confetti(120);
-    return go(`/c/${m[1]}/a/${m[2]}`, `יישר כוח! הוספת ${amountLabel(c.scheme, n)} לחלק שלך. ממשיכים לשתף.`);
+    return go(`/c/${m[1]}/a/${m[2]}`, `${T("יישר כוח! הוספת {0} לחלק שלך. ממשיכים לשתף.", [amountLabel(c.scheme, n)])}`);
   }
   if ((m = action.match(/^take:([\w-]+):([\w-]+):(\d+)$/))) {
     const name = joinName(f);
@@ -413,7 +422,7 @@ async function submit(action, f) {
     }
     const count = f.count === 'other' ? intIn(f.count_other, 1, U) : intIn(f.count, 1, U);
     const name = joinName(f);
-    if (!count) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U}.`);
+    if (!count) throw new data.UserError(`${T("נא לבחור כמות בין 1 ל־{0}.", [U])}`);
     const { token } = await data.take(m[1], m[2], { name, count });
     data.rememberToken(token); data.trackJoin(m[1], m[2]);
     return go(`/t/${token}`);
@@ -425,7 +434,7 @@ document.addEventListener('submit', async (e) => {
   const form = e.target;
   const btn = form.querySelector('button:not([type=button])');
   form.querySelector('.error')?.remove();
-  if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = 'רגע…'; }
+  if (btn) { btn.disabled = true; btn.dataset.t = btn.textContent; btn.textContent = `${T("רגע…")}`; }
   try {
     bust();
     await submit(form.dataset.action, Object.fromEntries(new FormData(form)));
@@ -442,16 +451,16 @@ const photoStatus = (t) => { const el = document.querySelector('.ph-st'); if (el
 document.addEventListener('change', async (e) => {
   const inp = e.target.closest('[data-photo]');
   if (!inp || !inp.files?.[0]) return;
-  photoStatus('מעלה…');
+  photoStatus(`${T("מעלה…")}`);
   try {
     const img = await (await shareMod()).shrinkPhoto(inp.files[0]);
     bust();
     await data.setPhoto(inp.dataset.photo, img);
-    photoStatus('✓ התמונה נשמרה');
+    photoStatus(`${T("✓ התמונה נשמרה")}`);
     setTimeout(render, 700);
   } catch (err) {
     console.error(err);
-    photoStatus(err instanceof data.UserError ? err.message : 'לא הצלחנו לקרוא את התמונה. נסו תמונה אחרת.');
+    photoStatus(err instanceof data.UserError ? err.message : `${T("לא הצלחנו לקרוא את התמונה. נסו תמונה אחרת.")}`);
   }
 });
 
@@ -500,13 +509,13 @@ document.addEventListener('click', async (e) => {
   }
   if (e.target.closest('[data-csv]') && lastReaders) {
     const { c, readers } = lastReaders;
-    const st = { done: 'סיים', reading: 'בקריאה', late: 'עברו 24 שעות' };
+    const st = { done: `${T("סיים")}`, reading: `${T("בקריאה")}`, late: `${T("עברו 24 שעות")}` };
     const q = (x) => `"${String(x ?? '').replace(/"/g, '""')}"`;
-    const rows = [['שם', 'דרך', 'הצטרף', 'חלקים', 'נאמרו', 'מצב'],
-      ...readers.map((r) => [r.name, r.holderName || 'ישירות', r.joined ? new Date(r.joined).toLocaleString('he-IL') : '',
+    const rows = [[`${T("שם")}`, `${T("דרך")}`, `${T("הצטרף")}`, `${T("חלקים")}`, `${T("נאמרו")}`, `${T("מצב")}`],
+      ...readers.map((r) => [r.name, r.holderName || `${T("ישירות")}`, r.joined ? new Date(r.joined).toLocaleString(LOC) : '',
         r.units.map((x) => unitInfo(c.scheme, x.u).name).join(' | '), `${r.done}/${r.units.length}`, st[r.state]])];
     const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `קוראים-${c.slug}.csv`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${T("קוראים-{0}.csv", [c.slug])}`;
     document.body.append(a); a.click(); a.remove();
     return;
   }
@@ -534,12 +543,12 @@ document.addEventListener('click', async (e) => {
     a.href = URL.createObjectURL(blob); a.download = file.name;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    if (sh.dataset.shimgSend !== undefined) toast('התמונה ירדה לטלפון. אפשר לצרף אותה בוואטסאפ.');
+    if (sh.dataset.shimgSend !== undefined) toast(`${T("התמונה ירדה לטלפון. אפשר לצרף אותה בוואטסאפ.")}`);
     return;
   }
   const pd = e.target.closest('[data-photo-del]');
   if (pd) {
-    if (!confirm('להסיר את התמונה?')) return;
+    if (!confirm(`${T("להסיר את התמונה?")}`)) return;
     try { await data.setPhoto(pd.dataset.photoDel, null); render(); } catch (err) { photoStatus(describeError(err)); }
     return;
   }
@@ -547,7 +556,7 @@ document.addEventListener('click', async (e) => {
   if (cp) {
     try {
       await navigator.clipboard.writeText(cp.dataset.copy);
-      const t = cp.textContent; cp.textContent = 'הועתק ✓';
+      const t = cp.textContent; cp.textContent = `${T("הועתק ✓")}`;
       setTimeout(() => { cp.textContent = t; }, 1800);
     } catch { /* אין הרשאה להעתקה */ }
     return;
@@ -555,14 +564,14 @@ document.addEventListener('click', async (e) => {
   const sw = e.target.closest('[data-swap]');
   if (sw) {
     const m = location.hash.match(/^#\/[rt]\/([\w.-]+)/);
-    if (!m || !confirm('להחליף את החלק הזה בחלק פנוי אחר? החלק הנוכחי יחזור למאגר.')) return;
-    sw.disabled = true; sw.textContent = 'מחליף…';
+    if (!m || !confirm(`${T("להחליף את החלק הזה בחלק פנוי אחר? החלק הנוכחי יחזור למאגר.")}`)) return;
+    sw.disabled = true; sw.textContent = `${T("מחליף…")}`;
     try {
       const nu = await data.swapUnit(m[1], Number(sw.dataset.swap));
       go(`/r/${m[1]}/${nu}`);
     } catch (err) {
-      sw.disabled = false; sw.textContent = 'החלפה לחלק אחר';
-      sw.insertAdjacentHTML('afterend', `<p class="error">${v.esc(err instanceof data.UserError ? err.message : 'ההחלפה לא הצליחה. נסו שוב.')}</p>`);
+      sw.disabled = false; sw.textContent = `${T("החלפה לחלק אחר")}`;
+      sw.insertAdjacentHTML('afterend', `<p class="error">${v.esc(err instanceof data.UserError ? err.message : `${T("ההחלפה לא הצליחה. נסו שוב.")}`)}</p>`);
     }
     return;
   }
@@ -573,7 +582,7 @@ document.addEventListener('click', async (e) => {
     if (!sh || !slug) return;
     const c = await data.getCampaign(slug);
     const info = unitInfo(c.scheme, Number(pk.dataset.pick));
-    sh.querySelector('.pick-what').innerHTML = `<b>${v.esc(info.name)}</b><br><span class="muted">${info.name !== info.range ? `${v.esc(info.range)} · ` : ''}ספר מס׳ ${info.book}</span>`;
+    sh.querySelector('.pick-what').innerHTML = `<b>${v.esc(info.name)}</b><br><span class="muted">${info.name !== info.range ? `${v.esc(info.range)} · ` : ''}${T("ספר מס׳")} ${info.book}</span>`;
     const form = sh.querySelector('form');
     form.dataset.action = `take:${slug}:${pk.dataset.h}:${pk.dataset.pick}`;
     form.querySelector('.error')?.remove();
@@ -594,7 +603,7 @@ document.addEventListener('click', async (e) => {
   if (kb) {
     const box = kb.closest('.kabbala');
     const ta = box.querySelector('textarea');
-    if (kb.dataset.kown !== undefined) { ta.value = ''; ta.placeholder = 'כתבו כאן את הקבלה שלכם'; ta.focus(); return; }
+    if (kb.dataset.kown !== undefined) { ta.value = ''; ta.placeholder = `${T("כתבו כאן את הקבלה שלכם")}`; ta.focus(); return; }
     box.dataset.shift = String(Number(box.dataset.shift || 0) + 1);
     ta.value = kabbalaFor(Number(box.dataset.kseed), Number(box.dataset.shift));
     return;
@@ -602,7 +611,7 @@ document.addEventListener('click', async (e) => {
   const kd = e.target.closest('[data-kdel]');
   if (kd) {
     const m = location.hash.match(/^#\/c\/([\w-]+)/);
-    if (!m || !confirm('למחוק את הקבלה הזו?')) return;
+    if (!m || !confirm(`${T("למחוק את הקבלה הזו?")}`)) return;
     try { await data.deleteKabbala(m[1], kd.dataset.kdel); kd.closest('li').remove(); } catch (err) { alert(err.message); }
     return;
   }
@@ -630,15 +639,24 @@ document.addEventListener('click', async (e) => {
   }
   const dl = e.target.closest('[data-del]');
   if (dl) {
-    if (!confirm(`למחוק לגמרי את הגיוס "${dl.dataset.title}"? אי אפשר לבטל את המחיקה.`)) return;
-    dl.disabled = true; dl.textContent = 'מוחק…';
-    try { await data.deleteCampaign(dl.dataset.del); render(); } catch (err) { dl.disabled = false; dl.textContent = 'מחיקה'; alert(err.message); }
+    if (!confirm(`${T("למחוק לגמרי את הגיוס \"{0}\"? אי אפשר לבטל את המחיקה.", [dl.dataset.title])}`)) return;
+    dl.disabled = true; dl.textContent = `${T("מוחק…")}`;
+    try { await data.deleteCampaign(dl.dataset.del); render(); } catch (err) { dl.disabled = false; dl.textContent = `${T("מחיקה")}`; alert(err.message); }
     return;
   }
   const sc = e.target.closest('[data-scroll]');
   if (sc) {
     e.preventDefault();
     document.querySelector(sc.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const sl = e.target.closest('[data-setlang]');
+  if (sl) { e.preventDefault(); setLang(sl.dataset.setlang); return; }
+  const tlb = e.target.closest('[data-tl]');
+  if (tlb) {
+    tl = tlb.dataset.tl;
+    try { localStorage.setItem(TL_KEY, tl); } catch { /* אין אחסון */ }
+    const y = window.scrollY; render().then(() => window.scrollTo(0, y));
     return;
   }
   const f = e.target.closest('[data-fs]');
@@ -654,8 +672,8 @@ document.addEventListener('click', async (e) => {
     const m = location.hash.match(/^#\/t\/([\w.-]+)$/);
     if (!m) return;
     const all = md.dataset.mdone === 'all'; const n = Number(md.dataset.n || 1);
-    if (all && n > 1 && !confirm(`לסמן שכל ה־${n} נאמרו?`)) return;
-    const was = md.textContent; md.disabled = true; md.textContent = 'רגע…';
+    if (all && n > 1 && !confirm(`${T("לסמן שכל ה־{0} נאמרו?", [n])}`)) return;
+    const was = md.textContent; md.disabled = true; md.textContent = `${T("רגע…")}`;
     try {
       const res = await data.markDone(m[1], all ? undefined : Number(md.dataset.mdone));
       const cm = await data.getCommitment(m[1]);
@@ -665,7 +683,7 @@ document.addEventListener('click', async (e) => {
     } catch (err) {
       console.error(err);
       md.disabled = false; md.textContent = was;
-      md.insertAdjacentHTML('afterend', '<p class="error">הסימון לא נשמר. נסו שוב.</p>');
+      md.insertAdjacentHTML('afterend', `<p class="error">${T("הסימון לא נשמר. נסו שוב.")}</p>`);
     }
     return;
   }
@@ -673,7 +691,7 @@ document.addEventListener('click', async (e) => {
   if (d) {
     const m = location.hash.match(/^#\/r\/([\w.-]+)\/(\d+)$/);
     if (!m) return;
-    d.disabled = true; d.textContent = 'רגע…';
+    d.disabled = true; d.textContent = `${T("רגע…")}`;
     try {
       const res = await data.markDone(m[1], Number(d.dataset.done));
       const cm = await data.getCommitment(m[1]);
@@ -682,8 +700,8 @@ document.addEventListener('click', async (e) => {
       render();
     } catch (err) {
       console.error(err);
-      d.disabled = false; d.textContent = 'סיימתי ✓';
-      d.insertAdjacentHTML('afterend', '<p class="error">הסימון לא נשמר. נסו שוב.</p>');
+      d.disabled = false; d.textContent = `${T("סיימתי ✓")}`;
+      d.insertAdjacentHTML('afterend', `<p class="error">${T("הסימון לא נשמר. נסו שוב.")}</p>`);
     }
   }
   if (e.target.closest('[data-close]') || e.target.id === 'modal') closeModal();
@@ -708,23 +726,23 @@ async function loadComm() {
   const body = document.getElementById('sheet-body');
   const { key, ch } = sheetState;
   const part = sheetState.parts.find((p) => p.ch === ch);
-  body.innerHTML = '<p class="loading" style="padding:30px">טוען פירוש…</p>';
+  body.innerHTML = `<p class="loading" style="padding:30px">${T("טוען פירוש…")}</p>`;
   try {
     const verses = await fetchCommentary(key, ch);
     if (sheetState.key !== key || sheetState.ch !== ch) return;
     const from = part.from || 1; const to = part.to || verses.length;
     const html = verses.slice(from - 1, to).map((cs, i) => (cs.length
       ? `<div class="cv"><span class="cv-n">${hebNum(from + i).replace(/["']/g, '')}</span><div>${cs.map((x) => `<p>${x}</p>`).join('')}</div></div>` : '')).join('');
-    body.innerHTML = html || '<p class="muted center">לפרשן הזה אין פירוש על הפסוקים האלה. נסו פרשן אחר.</p>';
+    body.innerHTML = html || `<p class="muted center">${T("לפרשן הזה אין פירוש על הפסוקים האלה. נסו פרשן אחר.")}</p>`;
     body.scrollTop = 0;
   } catch {
-    body.innerHTML = '<p class="error">לא הצלחנו לטעון את הפירוש. בדקו את החיבור ונסו שוב.</p>';
+    body.innerHTML = `<p class="error">${T("לא הצלחנו לטעון את הפירוש. בדקו את החיבור ונסו שוב.")}</p>`;
   }
 }
 
 // ---------- חגיגות ----------
 const modal = document.getElementById('modal');
-function openModal(title, text, btn = 'אמן') {
+function openModal(title, text, btn = `${T("אמן")}`) {
   modal.querySelector('h2').textContent = title;
   modal.querySelector('p').textContent = text;
   modal.querySelector('button').textContent = btn;
@@ -736,16 +754,16 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); clo
 
 function celebrate(res, c) {
   if (!res || !res.n) return;
-  const ded = `${c.dedication_type} ${c.names}`;
+  const ded = `${T(c.dedication_type)} ${c.names}`;
   let msg = null;
-  if (res.goalReached) msg = ['הגיוס הושלם!', `הושלמו כל ${c.goal_books} ספרי התהילים ${ded}. יהי רצון שהתפילות יתקבלו ברחמים.`];
-  else if (res.booksCompleted?.length) msg = ['נסגר ספר תהילים שלם!', `ספר מס׳ ${res.booksCompleted.join(', ')} הושלם ${ded}. תודה שהיית חלק.`];
-  else if (res.holderComplete) msg = [`החלק של ${res.holderName} הושלם!`, `כל מה שלקח/ה ${res.holderName} נאמר ${ded}. יישר כוח!`];
-  else if (res.readerComplete) msg = ['תזכו למצוות!', `סיימת את כל מה שלקחת. יהי רצון שתפילתך תתקבל ברחמים ${ded}.`];
+  if (res.goalReached) msg = [`${T("הגיוס הושלם!")}`, `${T("הושלמו כל {0} ספרי התהילים {1}. יהי רצון שהתפילות יתקבלו ברחמים.", [c.goal_books, ded])}`];
+  else if (res.booksCompleted?.length) msg = [`${T("נסגר ספר תהילים שלם!")}`, `${T("ספר מס׳ {0} הושלם {1}. תודה שהיית חלק.", [res.booksCompleted.join(', '), ded])}`];
+  else if (res.holderComplete) msg = [`${T("החלק של {0} הושלם!", [res.holderName])}`, `${T("כל מה שלקח/ה {0} נאמר {1}. יישר כוח!", [res.holderName, ded])}`];
+  else if (res.readerComplete) msg = [`${T("תזכו למצוות!")}`, `${T("סיימת את כל מה שלקחת. יהי רצון שתפילתך תתקבל ברחמים {0}.", [ded])}`];
   if (msg) {
     const U = perBook(c.scheme); const r = Math.min(100, (c.done_units / (c.goal_books * U)) * 100);
     const ms = v.nextMilestone(c);
-    msg[1] += `\n\nהגיוס עומד עכשיו על ${v.pctTxt(r)}%.${ms ? ` ${ms.text}!` : ''}`;
+    msg[1] += `${T("\n\nהגיוס עומד עכשיו על {0}%.", [v.pctTxt(r)])}${ms ? ` ${ms.text}!` : ''}`;
     setTimeout(() => openModal(...msg), 900);
   }
 }
@@ -778,11 +796,13 @@ function confetti(count = 160) {
 const top = document.getElementById('top');
 const drawTop = (u) => { const h = v.topBar(u, data.isAdmin(u), data.hasLog()); if (top.innerHTML !== h) top.innerHTML = h; };
 drawTop(null);
+document.querySelector('body > footer').innerHTML = v.footer();
 // כשמצב ההתחברות מתברר או משתנה, מציירים מחדש רק אם העמוד צויר למשתמש אחר
 data.onUser((u) => {
   drawTop(u);
   if ((u?.uid || null) !== shownUid) render();
 });
 
+document.addEventListener('change', (e) => { if (e.target.matches('[data-lang]')) setLang(e.target.value); });
 window.addEventListener('hashchange', () => { closeModal(); closeSheet(); render(); });
 render();
