@@ -558,3 +558,42 @@ fieldset:has(input[name=count][value=day]:checked) .day-n{display:block!importan
 .who-cta{margin-top:14px;padding:14px;border-radius:18px;background:linear-gradient(135deg,#fff8e4,#f6e2a8);border:1px solid var(--gold-soft);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .who-cta span{font-weight:700;color:var(--blue-deep)}
 @media(prefers-reduced-motion:reduce){.who-r,.wst.live i{animation:none}}
+/* הודעה קופצת: מי לקח חלק */
+.pop{position:fixed;z-index:20;inset-inline-start:12px;bottom:calc(92px + env(safe-area-inset-bottom));width:min(380px,calc(100vw - 24px));display:flex;gap:10px;align-items:center;padding:10px 10px 10px 12px;background:#fff;border:1px solid var(--gold-soft);border-radius:18px;box-shadow:0 18px 40px -14px #0b1f4466;opacity:0;transform:translateY(16px) scale(.97);transition:opacity .4s,transform .4s cubic-bezier(.2,1.3,.4,1)}
+.pop.in{opacity:1;transform:none}
+.pop .av{width:40px;height:40px;font-size:17px}
+.pop .grow{display:grid;gap:2px;min-width:0;font-size:15px;line-height:1.35}
+.pop .grow b{color:var(--blue-deep)}
+.pop small{color:var(--muted);font-size:12.5px}
+.pop.live{border-color:#9fd9bd}.pop small i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2fae78;margin-inline-end:5px;vertical-align:1px;animation:pulse 1.6s infinite}
+.pop-act{display:flex;flex-direction:column;align-items:center;gap:4px}
+.pop-go{font-size:13px;font-weight:800;color:var(--gold-deep);background:var(--gold-pale);border-radius:99px;padding:4px 10px;text-decoration:none;white-space:nowrap}
+.pop .x{width:24px;height:24px;font-size:12px;border:0;background:none;color:var(--muted);cursor:pointer}
+@media(min-width:761px){.pop{bottom:24px}}
+@media(prefers-reduced-motion:reduce){.pop{transition:opacity .3s}}
+/* שעון ספירה לאחור */
+.tick{display:flex;gap:8px;margin:10px 0 4px}
+.tick span{flex:1;max-width:76px;display:grid;justify-items:center;padding:8px 4px 6px;border-radius:14px;background:#ffffff1f;border:1px solid #ffffff33;backdrop-filter:blur(4px)}
+.tick b{font-family:"Frank Ruhl Libre",serif;font-size:30px;line-height:1;font-variant-numeric:tabular-nums;color:#fff}
+.tick small{font-size:12px;opacity:.85;margin-top:3px}
+.tick span:last-child b{color:#ffe2a0}
+/* כרטיסי שגרירים */
+.ambcs{display:grid;gap:12px}
+.ambc{background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:14px 16px 12px;display:grid;gap:10px;border:1px solid transparent}
+.ambc.more{display:none}
+.ambc.full{border-color:#bfe5d2}
+.ambc-h{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit}
+.ambc-h .av{width:52px;height:52px;font-size:22px}
+.ambc-h .grow{display:grid;gap:2px}.ambc-h b{font-size:19px;color:var(--blue-deep)}.ambc-h small{color:var(--muted);font-size:14px}
+.ambc-bar{position:relative;height:12px;border-radius:99px;background:#ece5d6;margin-top:26px}
+.ambc-bar>span{position:absolute;inset-block:0;inset-inline-start:0;border-radius:99px;background:linear-gradient(270deg,#2f6bc0,#173a74);transition:width 1s}
+.ambc.full .ambc-bar>span{background:linear-gradient(270deg,#4cc08f,#1f8a5d)}
+.ambc-bar em{position:absolute;bottom:calc(100% + 8px);inset-inline-start:var(--p);transform:translateX(50%);font-style:normal;font-weight:800;font-size:13px;color:#5b3d00;background:linear-gradient(160deg,#ffd76a,#f0b429);padding:3px 9px;border-radius:9px;box-shadow:0 4px 10px -4px #0005;white-space:nowrap}
+.ambc-bar em::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:#f0b429}
+.ambc-n{margin:0;display:flex;align-items:baseline;gap:6px}.ambc-n b{font-family:"Frank Ruhl Libre",serif;font-size:30px;color:var(--blue-deep);line-height:1}.ambc-n span{color:var(--muted)}
+.ambc-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ambc-act .ok{color:#1f8a5d;font-weight:700}
+.ambc-new{margin-top:12px;display:flex;gap:12px;align-items:center;padding:14px 16px;border:2px dashed var(--gold-soft);border-radius:20px;background:var(--gold-pale);text-decoration:none;color:var(--ink)}
+.ambc-new svg{flex:none;width:30px;height:30px;color:var(--gold-deep)}
+.ambc-new span{display:grid;gap:2px}.ambc-new b{color:var(--blue-deep);font-size:17px}.ambc-new small{color:var(--muted)}
+[data-amball]{margin-top:10px}

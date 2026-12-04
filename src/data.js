@@ -134,6 +134,11 @@ export async function getHolder(slug, h) {
   return s.exists() ? { ...s.data(), id: s.id } : null;
 }
 
+// ההצטרפות האחרונה (להודעה קופצת כשמישהו לוקח עכשיו)
+export async function latestJoin(slug) {
+  const s = await getDocs(query(collection(campRef(slug), 'joins'), orderBy('created_at', 'desc'), limit(1)));
+  return s.docs[0]?.data() || null;
+}
 export async function recentJoins(slug) {
   const s = await getDocs(query(collection(campRef(slug), 'joins'), orderBy('created_at', 'desc'), limit(8)));
   return s.docs.map((d) => d.data());

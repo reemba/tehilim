@@ -35,14 +35,17 @@ try { fs = Number(localStorage.getItem(FS_KEY)) || 26; } catch { /* אין אח�
 // ---------- עדכונים חיים בדף הגיוס ----------
 let unwatch = null;
 let liveDone = null;
+let livePeople = null;
 function watch(slug) {
   unwatch?.();
-  liveDone = null;
+  liveDone = null; livePeople = null;
   unwatch = data.watchCampaign(slug, (c) => {
+    if (livePeople !== null && c.people > livePeople) livePop(slug, c);
+    livePeople = c.people;
     if (liveDone !== null && c.done_units > liveDone) {
       const n = c.done_units - liveDone;
       const pr = document.querySelector('[data-prog]');
-      if (pr) { pr.outerHTML = v.progressBlock(c); animateProgress(); }
+      if (pr) { pr.outerHTML = v.progressBlock(c); animateProgress(); tick(); }
       const dd = document.querySelector('.ded');
       if (dd) dd.outerHTML = v.dedBar(c);
       toast(n === 1 ? '✨ עוד פרק נאמר עכשיו!' : `✨ עוד ${n} פרקים נאמרו עכשיו!`);
@@ -50,6 +53,63 @@ function watch(slug) {
     liveDone = c.done_units;
   });
 }
+// ---------- הודעות קופצות: מי לוקח חלק (למי שעוד מתלבט) ----------
+// מציגים רק אנשים אמיתיים מהגיוס: מי שלוקח עכשיו, ואם אין, את האחרונים שלקחו, עם הזמן האמיתי.
+const POP_OFF = 'tehillim-pop-off';
+let pop = null;
+let campCtx = null;
+function popsAllowed(slug) {
+  try { if (sessionStorage.getItem(POP_OFF)) return false; } catch { /* אין אחסון */ }
+  return !Object.keys(data.readLog()[slug]?.u || {}).length;
+}
+function stopPops() {
+  if (pop) clearTimeout(pop.timer);
+  pop = null;
+  document.querySelector('.pop')?.remove();
+}
+function startPops(slug, c, readers) {
+  stopPops();
+  if (!popsAllowed(slug)) return;
+  const queue = readers.filter((r) => r.units.length).slice(0, 6).map((r) => {
+    const sum = v.unitsSummary(c.scheme, r.units.map((x) => x.u));
+    const fin = r.done === r.units.length;
+    return { name: r.noName ? 'אנונימי' : r.name, what: fin ? `סיים/ה לקרוא ${sum} ✓` : `לקח/ה ${sum}`, when: fin ? r.lastDone || r.joined : r.joined, via: r.holderName };
+  });
+  pop = { slug, c, queue, i: 0 };
+  pop.timer = setTimeout(tickPop, 6000);
+}
+function tickPop() {
+  if (!pop) return;
+  if (!popsAllowed(pop.slug)) { stopPops(); return; }
+  const busy = document.getElementById('pick')?.hidden === false || document.activeElement?.closest('form');
+  if (!busy && pop.i < pop.queue.length) showPop(pop.queue[pop.i++]);
+  if (pop.i < pop.queue.length) pop.timer = setTimeout(tickPop, 14000 + Math.random() * 8000);
+}
+function showPop(p) {
+  document.querySelector('.pop')?.remove();
+  const box = document.createElement('div'); box.innerHTML = v.popHtml(p);
+  const el = box.firstElementChild; document.body.append(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+  setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 450); }, p.live ? 8000 : 6500);
+}
+// מישהו לקח עכשיו: מראים מיד, גם אם ההודעות הרגילות כבר נגמרו
+async function livePop(slug, c) {
+  if (!pop || pop.slug !== slug || !popsAllowed(slug)) return;
+  const j = await data.latestJoin(slug).catch(() => null);
+  if (!j || !pop || pop.slug !== slug) return;
+  showPop({ name: j.name, what: `לקח/ה ${amountLabel(c.scheme, j.n)}`, via: j.holder_name, live: true });
+}
+
+// שעון הספירה לאחור
+function tick() {
+  for (const el of document.querySelectorAll('.tick[data-end]')) {
+    const left = Math.max(0, Number(el.dataset.end) - Date.now()) / 1000;
+    const val = { d: Math.floor(left / 86400), h: Math.floor(left / 3600) % 24, m: Math.floor(left / 60) % 60, s: Math.floor(left) % 60 };
+    for (const b of el.querySelectorAll('[data-t]')) b.textContent = String(val[b.dataset.t]).padStart(2, '0');
+  }
+}
+setInterval(tick, 1000);
+
 function toast(msg) {
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = msg;
@@ -183,6 +243,7 @@ async function render() {
       document.title = `${c.title} · שותפים בתהילים`;
       data.trackVisit(s);
       const readers = await data.campaignReaders(s, holders, null, { names: false });
+      campCtx = { slug: s, c, readers };
       return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo, my: data.readLog()[s], readers });
     }
     if ((m = path.match(/^\/share\/([\w-]+)$/))) {
@@ -238,11 +299,14 @@ async function render() {
     const html = await page();
     if (id === renderId) {
       show(html);
-      fillMe();
+      fillMe(); tick();
       drawTop(data.currentUser());
       shownUid = data.currentUser()?.uid || null;
       const cm = path.match(/^\/c\/([\w-]+)(?:\/b\/\d+)?$/);
-      if (cm) { watch(cm[1]); animateProgress(); } else { unwatch?.(); unwatch = null; }
+      if (cm) {
+        watch(cm[1]); animateProgress();
+        if (campCtx?.slug === cm[1] && pop?.slug !== cm[1]) startPops(cm[1], campCtx.c, campCtx.readers);
+      } else { unwatch?.(); unwatch = null; stopPops(); }
       if (path.startsWith('/share/')) paintShare();
       if (after) after().catch(() => {});
       if (path.startsWith('/t/')) idle(() => getText().catch(() => {}));
@@ -389,6 +453,12 @@ document.addEventListener('input', (e) => {
 // ---------- לחיצות ----------
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-print]')) { window.print(); return; }
+  const am = e.target.closest('[data-amball]');
+  if (am) { document.querySelectorAll('.ambc.more').forEach((x) => x.classList.remove('more')); am.remove(); return; }
+  if (e.target.closest('[data-pop-x]')) {
+    try { sessionStorage.setItem(POP_OFF, '1'); } catch { /* אין אחסון */ }
+    stopPops(); return;
+  }
   if (e.target.closest('[data-done], [data-mdone], [data-swap], [data-kdel], [data-photo-del], [data-hide], [data-del], [data-signin], [data-signout]')) bust();
   const so = e.target.closest('[data-asort]');
   if (so) {

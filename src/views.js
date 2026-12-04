@@ -145,6 +145,12 @@ function shelf(c) {
   return `<div class="shelf" aria-label="מדף הספרים">${spines}</div>`;
 }
 
+// שעון ספירה לאחור עד תאריך היעד (האפליקציה מעדכנת אותו כל שנייה)
+export function tickBox(c) {
+  const end = new Date(`${c.end_date}T23:59:59`).getTime();
+  const box = (k, l) => `<span><b data-t="${k}">00</b><small>${l}</small></span>`;
+  return `<div class="tick" data-end="${end}" aria-label="הזמן שנשאר עד תאריך היעד">${box('d', 'ימים')}${box('h', 'שעות')}${box('m', 'דקות')}${box('s', 'שניות')}</div>`;
+}
 export function progressBlock(c, recent = []) {
   const U = perBook(c.scheme);
   const r = rawPct(c);
@@ -158,6 +164,7 @@ export function progressBlock(c, recent = []) {
       <p class="enc">${esc(encourage(c))}</p>
       <p class="prog-n"><b>${fullBooks}</b> ${fullBooks === 1 ? 'ספר שלם נסגר' : 'ספרים שלמים נסגרו'} מתוך <b>${c.goal_books}</b>${partial > 0 ? ` · ועוד ${partial === 1 ? `${scheme(c.scheme).one} אחד` : `${partial} ${scheme(c.scheme).many}`} בספרים הפתוחים` : ''}</p>
       ${ms ? `<p class="ms">${I.flag} ${esc(ms.text)}</p>` : ''}
+      ${(() => { const cd = countdown(c); return cd && !cd.ended && !(r >= 100) ? tickBox(c) : ''; })()}
       ${(() => { const cd = countdown(c); return cd && !(r >= 100) ? `<p class="cd${cd.urgent ? ' urgent' : ''}">${I.clock}<span><b>${esc(cd.text)}</b>${cd.pace ? ` · ${esc(cd.pace)}` : ''}</span></p>` : ''; })()}
       ${today ? `<p class="live"><span class="dot"></span>${today === 1 ? 'מישהו הצטרף' : `${today} הצטרפו`} ב־24 השעות האחרונות</p>` : ''}
     </div>
@@ -544,6 +551,16 @@ const agoShort = (t) => {
   const d = Math.floor(h / 24);
   return d === 1 ? 'אתמול' : `לפני ${d} ימים`;
 };
+// הודעה קופצת קטנה: מי לקח חלק (רק נתונים אמיתיים, עם הזמן האמיתי)
+export function popHtml({ name, what, when, via, live }) {
+  const nm = isAnon(name) || name === 'ללא שם' ? 'מישהו' : name;
+  return `<div class="pop${live ? ' live' : ''}" role="status">
+    ${avatar(name)}
+    <span class="grow"><span><b>${esc(nm)}</b> ${esc(what)}</span>
+      <small>${live ? '<i></i>ממש עכשיו' : esc(agoShort(when))}${via ? ` · דרך ${esc(via)}` : ''}</small></span>
+    <span class="pop-act"><a href="#take" data-scroll class="pop-go">גם אני</a><button class="x" data-pop-x aria-label="סגירה">✕</button></span>
+  </div>`;
+}
 export function whoBlock(c, readers = [], recent = []) {
   const s = scheme(c.scheme);
   const list = readers.filter((r) => r.units.length).slice(0, 8);
@@ -585,13 +602,21 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
   const ambs = Object.entries(c.hs || {}).filter(([, h]) => h.kind === 'amb')
     .sort(([, a], [, b]) => b.done - a.done || b.size - a.size);
 
-  const ambRows = ambs.map(([id, h], i) => `
-    <a class="amb" href="#/c/${esc(c.slug)}/a/${esc(id)}">
-      <span class="rank">${i + 1}</span>
-      <span class="grow"><b>${esc(h.name)}</b><small>לקח/ה ${esc(amountLabel(c.scheme, h.size))} · ${h.people} קוראים</small>
-      ${bar(h.done, h.done, h.size)}</span>
-      <span class="pc">${pct(h.done, h.size)}%</span>
-    </a>`).join('');
+  const MEDAL = ['🥇', '🥈', '🥉'];
+  const ambRows = ambs.map(([id, h], i) => {
+    const p = h.size ? Math.min(100, (h.done / h.size) * 100) : 0;
+    const full = h.size && h.done >= h.size;
+    const href = `#/c/${esc(c.slug)}/a/${esc(id)}`;
+    return `<div class="ambc${full ? ' full' : ''}${i >= 6 ? ' more' : ''}">
+      <a class="ambc-h" href="${href}">${avatar(h.name)}<span class="grow"><b>${esc(h.name)}</b>
+        <small>${h.done && i < 3 ? `${MEDAL[i]} ` : ''}${h.people ? (h.people === 1 ? 'קורא אחד הצטרף' : `${h.people} קוראים הצטרפו`) : 'מחכה לקוראים הראשונים'}</small></span></a>
+      <div class="ambc-bar"><span style="width:${p}%"></span><em style="--p:${Math.max(7, Math.min(93, p))}%">${full ? '✓' : `${Math.floor(p)}%`}</em></div>
+      <p class="ambc-n"><b>${h.done}</b> <span>${esc(s.many)} נאמרו מתוך ${h.size}</span></p>
+      <div class="ambc-act">${full ? '<span class="ok">החלק הושלם. יישר כוח!</span>' : `<a class="btn gold sm" href="${href}">${I.book} לקחת פרק אצלו/ה</a>`}<a class="btn line sm" href="${href}">לדף השגריר ←</a></div>
+    </div>`;
+  }).join('');
+  const ambMore = ambs.length > 6 ? `<button class="btn line wide" data-amball>להציג את כל ${ambs.length} השגרירים</button>` : '';
+  const ambJoin = `<a class="ambc-new" href="#amb-form" data-scroll>${I.star}<span><b>רוצים יעד אישי?</b><small>פתחו דף שגריר משלכם, שתפו עם החברים ותראו כמה פרקים נאמרו דרככם</small></span></a>`;
 
 
   const ambOpts = ambOptions(c);
@@ -660,7 +685,8 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
     <div class="wrap two">
       <div>
         <h2 class="sec">השגרירים</h2>
-        ${ambRows ? `<div class="ambs">${ambRows}</div>` : '<p class="muted">עדיין אין שגרירים. היו הראשונים.</p>'}
+        ${ambRows ? `<div class="ambcs">${ambRows}</div>${ambMore}` : '<p class="muted">עדיין אין שגרירים. היו הראשונים.</p>'}
+        ${ambJoin}
       </div>
       <div>
         ${whoBlock(c, readers, recent)}
