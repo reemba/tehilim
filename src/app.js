@@ -1,6 +1,6 @@
 import * as v from './views.js';
 import * as data from './data.js';
-import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo, amountLabel } from './units.js';
+import { scheme, perBook, MAX_AMB_BOOKS, hebNum, unitInfo, amountLabel, dayOf } from './units.js';
 import { COMMENTATORS, fetchCommentary, kabbalaFor } from './extras.js';
 const shareMod = () => import('./share.js');
 const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500));
@@ -328,6 +328,13 @@ async function submit(action, f) {
   if ((m = action.match(/^take:([\w-]+):([\w-]+)$/))) {
     const c = await data.getCampaign(m[1]);
     const U = perBook(c.scheme);
+    if (f.count === 'day' && c.scheme === 'chapters') {
+      const dd = dayOf(intIn(f.day, 1, 30) || 1);
+      const name = joinName(f);
+      const { token } = await data.take(m[1], m[2], { name, day: dd.chs });
+      data.rememberToken(token); data.trackJoin(m[1], m[2]);
+      return go(`/t/${token}`);
+    }
     const count = f.count === 'other' ? intIn(f.count_other, 1, U) : intIn(f.count, 1, U);
     const name = joinName(f);
     if (!count) throw new data.UserError(`נא לבחור כמות בין 1 ל־${U}.`);

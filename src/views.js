@@ -1,5 +1,5 @@
 // תבניות העמודים. כל ערך שמגיע מהמשתמשים עובר esc.
-import { scheme, perBook, unitInfo, amountLabel, fmtBooks, hebNum, MAX_AMB_BOOKS } from './units.js';
+import { scheme, perBook, unitInfo, amountLabel, fmtBooks, hebNum, MAX_AMB_BOOKS, DAYS, dayOf } from './units.js';
 import { unitState, holderUnits, OPEN } from './data.js';
 import { COMMENTATORS, kabbalaFor } from './extras.js';
 
@@ -662,15 +662,32 @@ export function kabbalaWall(c, kabs, canDel) {
 
 const nameField = () => `<label class="nm">השם שלי<input name="name" data-me maxlength="80" autocomplete="name" placeholder="יוצג ברשימת המצטרפים"></label>
     <label class="check"><input type="checkbox" name="anon" data-me> בעילום שם (השם לא יוצג)</label>`;
+// יום שלם מחלוקת ימי החודש (רק בגיוס לפי פרקים)
+function hebDay() {
+  try { return Number(new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' }).format(new Date())) || 1; } catch { return 1; }
+}
+function dayPick() {
+  const today = dayOf(hebDay()).d;
+  const opts = DAYS.map(({ d, chs }) => {
+    const dn = d === 25 ? `ימים ${hebNum(25)}–${hebNum(26)}` : `יום ${hebNum(d)}`;
+    const cn = chs.length === 1 ? `פרק ${hebNum(chs[0])}` : `פרקים ${hebNum(chs[0])}–${hebNum(chs[chs.length - 1])}`;
+    return `<option value="${d}" ${d === today ? 'selected' : ''}>${dn}${d === today ? ' (היום)' : ''} · ${cn}</option>`;
+  }).join('');
+  return `<label class="day-n">איזה יום? (החלוקה המקובלת לימי החודש)<select name="day">${opts}</select>
+    <small class="muted">אם היום הזה כבר נלקח, תקבלו אותו מהספר הבא.</small></label>`;
+}
 function takeForm(action, s, max) {
+  const dayOk = s.key === 'chapters' && action.endsWith(`:${OPEN}`);
   const counts = s.readerCounts.filter((n) => n <= max);
   const chips = counts.map((n, i) =>
     `<label class="chip"><input type="radio" name="count" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n === 1 ? `${s.one} אחד` : `${n} ${s.many}`}</span></label>`).join('');
   return `<form class="form" data-action="${esc(action)}">
     ${nameField()}
     <fieldset><legend>כמה?</legend><div class="chips">${chips}
-      ${max > 1 ? `<label class="chip"><input type="radio" name="count" value="other" ${counts.length ? '' : 'checked'}><span>מספר אחר</span></label>` : ''}</div>
+      ${max > 1 ? `<label class="chip"><input type="radio" name="count" value="other" ${counts.length ? '' : 'checked'}><span>מספר אחר</span></label>` : ''}
+      ${dayOk ? '<label class="chip"><input type="radio" name="count" value="day"><span>יום שלם מהחודש</span></label>' : ''}</div>
       ${max > 1 ? `<label class="other-n">כמה ${esc(s.many)}? (עד ${max})<input name="count_other" type="number" inputmode="numeric" min="1" max="${max}" placeholder="למשל 7"></label>` : ''}
+      ${dayOk ? dayPick() : ''}
     </fieldset>
     <button class="btn">קבלת החלק שלי</button>
   </form>`;

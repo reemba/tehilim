@@ -285,7 +285,7 @@ export async function growAmbassador(slug, id, { n, wholeBooks }) {
 }
 
 // קורא לוקח count יחידות מתוך מחזיק (שגריר או המאגר הכללי)
-export async function take(slug, h, { name, count, want }) {
+export async function take(slug, h, { name, count, want, day }) {
   const token = rid(12);
   let got = 0;
   await withRetry(() => runTransaction(db, async (t) => {
@@ -300,6 +300,25 @@ export async function take(slug, h, { name, count, want }) {
 
     const picked = [];
     let grow = null;
+    if (day) {
+      // יום שלם מהחודש: הספר הראשון שכל הפרקים של היום פנויים בו במאגר הכללי
+      const U = perBook(c.scheme);
+      const ok = (u) => {
+        if (u >= c.next_unit) return h === OPEN;
+        if (!holder || !holder.ranges.some((r) => u >= r.s && u < r.s + r.n)) return false;
+        const st = unitState(holder, u, now).s;
+        return st === 'free' || st === 'expired';
+      };
+      let units = null;
+      for (let b = 0; b < c.goal_books && !units; b++) {
+        const us = day.map((ch) => b * U + ch - 1);
+        if (us.every(ok)) units = us;
+      }
+      if (!units) throw new UserError('היום הזה כבר נלקח בכל הספרים של הגיוס. אפשר לבחור יום אחר.');
+      const max = Math.max(...units);
+      if (max >= c.next_unit) grow = { s: c.next_unit, n: max - c.next_unit + 1 };
+      picked.push(...units);
+    }
     if (want !== undefined) {
       // פרק מסוים שנבחר מהרשת
       if (want < c.next_unit) {
@@ -314,14 +333,14 @@ export async function take(slug, h, { name, count, want }) {
       }
       picked.push(want);
     }
-    if (want === undefined && holder) {
+    if (!day && want === undefined && holder) {
       for (const u of holderUnits(holder)) {
         const st = unitState(holder, u, now);
         if (st.s === 'free' || st.s === 'expired') picked.push(u);
         if (picked.length === count) break;
       }
     }
-    if (want === undefined && picked.length < count) {
+    if (!day && want === undefined && picked.length < count) {
       if (h !== OPEN) {
         if (!picked.length) throw new UserError('כל החלק של השגריר כבר חולק. אפשר לקחת מהגיוס הכללי.');
       } else {

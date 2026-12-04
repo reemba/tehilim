@@ -31,6 +31,11 @@ const BOOK_NAMES = ['ספר ראשון', 'ספר שני', 'ספר שלישי', '
 
 const CHAPTERS = range(1, 150).map((p) => [p]);
 
+// ימי החודש כפרקים שלמים (ימים כ"ה וכ"ו מאוחדים: שניהם פרק קי"ט)
+export const DAYS = MONTH.map((parts, i) => ({ d: i + 1, chs: [...new Set(parts.map((x) => x.ch))] }))
+  .filter((x) => x.d !== 26);
+export const dayOf = (d) => DAYS.find((x) => x.d === (d === 26 ? 25 : d));
+
 export const SCHEMES = {
   chapters: {
     key: 'chapters', title: 'לפי פרקים', hint: 'כל אחד לוקח פרק אחד או כמה פרקים',

@@ -528,3 +528,6 @@ a.cell.taken.me{color:var(--blue-deep);font-family:"Frank Ruhl Libre",serif}
 .units .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .frombook{margin:14px 0;padding:12px 14px;border:1px dashed var(--gold-soft);border-radius:16px;background:#fffdf8}
 .frombook p{margin:0 0 8px;color:var(--muted);font-size:15px;text-align:center}
+.day-n{display:none!important;margin-top:10px}
+fieldset:has(input[value=day]:checked) .day-n{display:flex!important}
+.day-n small{font-weight:400}
