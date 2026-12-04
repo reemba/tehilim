@@ -182,7 +182,8 @@ async function render() {
       if (!c) return v.notFound();
       document.title = `${c.title} · שותפים בתהילים`;
       data.trackVisit(s);
-      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo, my: data.readLog()[s] });
+      const readers = await data.campaignReaders(s, holders, null, { names: false });
+      return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo, my: data.readLog()[s], readers });
     }
     if ((m = path.match(/^\/share\/([\w-]+)$/))) {
       const [c, photo] = await Promise.all([data.getCampaign(m[1]), memo(`p:${m[1]}`, 5 * MIN, () => data.getPhoto(m[1]))]);
@@ -329,7 +330,7 @@ async function submit(action, f) {
     const c = await data.getCampaign(m[1]);
     const U = perBook(c.scheme);
     if (f.count === 'day' && c.scheme === 'chapters') {
-      const dd = dayOf(intIn(f.day, 1, 30) || 1);
+      const dd = dayOf(intIn(f.day, 1, 7) || 1);
       const name = joinName(f);
       const { token } = await data.take(m[1], m[2], { name, day: dd.chs });
       data.rememberToken(token); data.trackJoin(m[1], m[2]);

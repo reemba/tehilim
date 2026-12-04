@@ -31,10 +31,9 @@ const BOOK_NAMES = ['ספר ראשון', 'ספר שני', 'ספר שלישי', '
 
 const CHAPTERS = range(1, 150).map((p) => [p]);
 
-// ימי החודש כפרקים שלמים (ימים כ"ה וכ"ו מאוחדים: שניהם פרק קי"ט)
-export const DAYS = MONTH.map((parts, i) => ({ d: i + 1, chs: [...new Set(parts.map((x) => x.ch))] }))
-  .filter((x) => x.d !== 26);
-export const dayOf = (d) => DAYS.find((x) => x.d === (d === 26 ? 25 : d));
+// ימי השבוע (ראשון עד שבת) כפרקים שלמים
+export const DAYS = WEEK.map((parts, i) => ({ d: i + 1, name: WEEK_NAMES[i], chs: parts.map((x) => x.ch) }));
+export const dayOf = (d) => DAYS[Math.min(7, Math.max(1, d)) - 1];
 
 export const SCHEMES = {
   chapters: {

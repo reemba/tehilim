@@ -526,8 +526,54 @@ export function readsPage(log) {
   </div></section>`;
 }
 
+// ---------------- מי כבר בפנים: הקוראים האחרונים ומה לקחו ----------------
+const HUES = [212, 32, 152, 280, 350, 190, 45, 120];
+function avatar(name) {
+  if (isAnon(name) || name === 'ללא שם') return '<span class="av anon">✦</span>';
+  const ch = [...name.trim()][0] || '✦';
+  let h = 0; for (const x of name) h = (h * 31 + x.charCodeAt(0)) % 997;
+  return `<span class="av" style="--h:${HUES[h % HUES.length]}">${esc(ch)}</span>`;
+}
+const agoShort = (t) => {
+  if (!t) return '';
+  const m = Math.max(0, Date.now() - t) / 60000;
+  if (m < 2) return 'עכשיו';
+  if (m < 60) return `לפני ${Math.floor(m)} דק׳`;
+  const h = m / 60;
+  if (h < 24) return Math.floor(h) === 1 ? 'לפני שעה' : `לפני ${Math.floor(h)} שע׳`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'אתמול' : `לפני ${d} ימים`;
+};
+export function whoBlock(c, readers = [], recent = []) {
+  const s = scheme(c.scheme);
+  const list = readers.filter((r) => r.units.length).slice(0, 8);
+  const today = readers.filter((r) => Date.now() - r.joined < 864e5).length;
+  const U = s.units.length; const goal = c.goal_books * U;
+  const ms = nextMilestone(c);
+  const rows = list.map((r) => {
+    const n = r.units.length;
+    const st = r.done === n ? `<span class="wst ok">✓ ${n === 1 ? 'נאמר' : 'סיים/ה הכול'}</span>`
+      : r.done ? `<span class="wst">✓ ${r.done} מתוך ${n}</span>` : '<span class="wst live"><i></i>קורא/ת עכשיו</span>';
+    return `<li class="who-r">${avatar(r.name)}
+      <span class="grow"><span class="who-top"><b>${esc(isAnon(r.name) || r.noName ? 'אנונימי' : r.name)}</b><small>${esc(agoShort(r.joined))}</small></span>
+        <span class="who-what"><span class="wch">${esc(unitsSummary(c.scheme, r.units.map((x) => x.u)))}</span>${st}</span>
+        ${r.holderName ? `<small class="muted">דרך ${esc(r.holderName)}</small>` : ''}</span></li>`;
+  }).join('');
+  const more = c.people - list.length;
+  const left = goal - c.done_units;
+  return `<div class="who">
+    <div class="who-head"><h2 class="sec">מי כבר בפנים</h2>
+      ${c.people ? `<span class="who-cnt"><b>${c.people}</b> לקחו חלק${today ? ` · <em>${today} היום</em>` : ''}</span>` : ''}</div>
+    ${rows ? `<ul class="who-list">${rows}</ul>${more > 0 ? `<p class="who-more">ועוד ${more} שכבר לקחו חלק ✨</p>` : ''}`
+      : recent.length ? `<ul class="who-list">${recent.map((r) => `<li class="who-r">${avatar(r.name)}<span class="grow"><b>${esc(r.name)}</b><span class="who-what"><span class="wch">${esc(amountLabel(c.scheme, r.n))}</span></span></span></li>`).join('')}</ul>`
+        : '<p class="muted">עדיין אין קוראים. היו הראשונים!</p>'}
+    ${left > 0 ? `<div class="who-cta"><span>${ms ? esc(ms.text) : `עוד ${left} ${esc(s.many)} עד היעד`}. הפרק הבא יכול להיות שלך!</span>
+      <a class="btn gold" href="#take" data-scroll>${I.book} גם אני לוקח/ת</a></div>` : ''}
+  </div>`;
+}
+
 // ---------------- דף גיוס ----------------
-export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable, photo, my }) {
+export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable, photo, my, readers = [] }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
   const books = Math.min(c.goal_books, Math.max(1, Math.ceil(c.next_unit / U) + (c.next_unit % U === 0 ? 1 : 0)));
@@ -547,7 +593,6 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
       <span class="pc">${pct(h.done, h.size)}%</span>
     </a>`).join('');
 
-  const recentRows = recent.map((r) => `<li><b>${esc(r.name)}</b> לקח/ה ${esc(amountLabel(c.scheme, r.n))}${r.holder_name ? ` <small>דרך ${esc(r.holder_name)}</small>` : ''}</li>`).join('');
 
   const ambOpts = ambOptions(c);
 
@@ -618,8 +663,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
         ${ambRows ? `<div class="ambs">${ambRows}</div>` : '<p class="muted">עדיין אין שגרירים. היו הראשונים.</p>'}
       </div>
       <div>
-        <h2 class="sec">הצטרפו לאחרונה</h2>
-        ${recentRows ? `<ul class="recent">${recentRows}</ul>` : '<p class="muted">עדיין אין קוראים.</p>'}
+        ${whoBlock(c, readers, recent)}
         <h2 class="sec" style="margin-top:28px">${I.share} שיתוף הגיוס</h2>
         ${shareBox(link, `${c.dedication_type} ${c.names} – ${c.title}. הצטרפו לגיוס תהילים:`)}
         <p><a class="linkbtn" href="#/share/${esc(c.slug)}">${I.share} תמונה לשיתוף וקוד סריקה להדפסה</a></p>
@@ -662,19 +706,13 @@ export function kabbalaWall(c, kabs, canDel) {
 
 const nameField = () => `<label class="nm">השם שלי<input name="name" data-me maxlength="80" autocomplete="name" placeholder="יוצג ברשימת המצטרפים"></label>
     <label class="check"><input type="checkbox" name="anon" data-me> בעילום שם (השם לא יוצג)</label>`;
-// יום שלם מחלוקת ימי החודש (רק בגיוס לפי פרקים)
-function hebDay() {
-  try { return Number(new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric' }).format(new Date())) || 1; } catch { return 1; }
-}
+// יום שלם מחלוקת ימי השבוע (רק בגיוס הכללי לפי פרקים)
 function dayPick() {
-  const today = dayOf(hebDay()).d;
-  const opts = DAYS.map(({ d, chs }) => {
-    const dn = d === 25 ? `ימים ${hebNum(25)}–${hebNum(26)}` : `יום ${hebNum(d)}`;
-    const cn = chs.length === 1 ? `פרק ${hebNum(chs[0])}` : `פרקים ${hebNum(chs[0])}–${hebNum(chs[chs.length - 1])}`;
-    return `<option value="${d}" ${d === today ? 'selected' : ''}>${dn}${d === today ? ' (היום)' : ''} · ${cn}</option>`;
-  }).join('');
-  return `<label class="day-n">איזה יום? (החלוקה המקובלת לימי החודש)<select name="day">${opts}</select>
-    <small class="muted">אם היום הזה כבר נלקח, תקבלו אותו מהספר הבא.</small></label>`;
+  const today = new Date().getDay() + 1;
+  const chips = DAYS.map(({ d, name, chs }) => `<label class="chip day"><input type="radio" name="day" value="${d}" ${d === today ? 'checked' : ''}>
+      <span><b>${esc(name)}${d === today ? ' <i>היום</i>' : ''}</b><small>פרקים ${hebNum(chs[0])}–${hebNum(chs[chs.length - 1])}</small></span></label>`).join('');
+  return `<div class="day-n"><p>איזה יום? (החלוקה לימי השבוע)</p><div class="days">${chips}</div>
+    <small class="muted">אם היום הזה כבר נלקח, תקבלו אותו מהספר הבא.</small></div>`;
 }
 function takeForm(action, s, max) {
   const dayOk = s.key === 'chapters' && action.endsWith(`:${OPEN}`);
@@ -685,7 +723,7 @@ function takeForm(action, s, max) {
     ${nameField()}
     <fieldset><legend>כמה?</legend><div class="chips">${chips}
       ${max > 1 ? `<label class="chip"><input type="radio" name="count" value="other" ${counts.length ? '' : 'checked'}><span>מספר אחר</span></label>` : ''}
-      ${dayOk ? '<label class="chip"><input type="radio" name="count" value="day"><span>יום שלם מהחודש</span></label>' : ''}</div>
+      ${dayOk ? '<label class="chip"><input type="radio" name="count" value="day"><span>יום שלם מהשבוע</span></label>' : ''}</div>
       ${max > 1 ? `<label class="other-n">כמה ${esc(s.many)}? (עד ${max})<input name="count_other" type="number" inputmode="numeric" min="1" max="${max}" placeholder="למשל 7"></label>` : ''}
       ${dayOk ? dayPick() : ''}
     </fieldset>
