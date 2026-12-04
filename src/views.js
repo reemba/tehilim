@@ -1275,6 +1275,7 @@ export function managePage({ c, holders, readers, amb, base, stats = {} }) {
     return `<li data-st="${r.state}" data-h="${esc(r.holder)}">
       <div class="rr-top"><b>${esc(hn(r.name))}</b>${amb ? '' : `<span class="tag">${r.holderName ? `${T("דרך")} ${esc(hn(r.holderName))}` : `${T("ישירות")}`}</span>`}<small class="muted">${esc(ago(r.joined))}</small></div>
       <div class="rr-u">${chips}</div>${status}
+      ${amb ? '' : `<button class="linkbtn danger rr-reset" data-rreset="${esc(r.token)}" data-rname="${esc(hn(r.name))}">${T("איפוס הקריאה של הקורא")}</button>`}
     </li>`;
   }).join('');
 
@@ -1306,8 +1307,37 @@ export function managePage({ c, holders, readers, amb, base, stats = {} }) {
     </div>
     <h2 class="h" style="margin-top:26px">${I.share} ${T("הקישור")} ${amb ? `${T("שלך")}` : `${T("לגיוס")}`}</h2>
     ${shareBox(link, amb ? `${T(c.dedication_type)} ${c.names}${T(". קחו פרק תהילים מהחלק שלי:")}` : `${T(c.dedication_type)} ${c.names} ${T("– {0}. הצטרפו לגיוס תהילים:", [c.title])}`)}
-    ${amb ? `<div style="margin-top:14px">${saveLink(T("שמרו לעצמכם את הקישור לדף הניהול הזה (לא לשלוח לחברים):"), `${base}/c/${c.slug}/a/${amb.id}/m`)}</div>` : ''}
+    ${amb ? `<div style="margin-top:14px">${saveLink(T("שמרו לעצמכם את הקישור לדף הניהול הזה (לא לשלוח לחברים):"), `${base}/c/${c.slug}/a/${amb.id}/m`)}</div>` : resetBox(c)}
   </div></section>`;
+}
+
+// איפוס וניקוי – רק למי שפתח את הגיוס
+function resetBox(c) {
+  const U = perBook(c.scheme);
+  const books = Math.max(1, Math.ceil((c.next_unit || 0) / U));
+  const bookOpts = Array.from({ length: books }, (_, i) => `<option value="${i + 1}">${T("ספר")} ${i + 1}</option>`).join('');
+  const unitOpts = Array.from({ length: U }, (_, i) => `<option value="${i}">${esc(unitInfo(c.scheme, i).name)}</option>`).join('');
+  return `<details class="reset-box">
+    <summary>${I.clock} ${T("איפוס וניקוי")}</summary>
+    <p class="muted small">${T("מה שמאפסים חוזר להיות פנוי, ואם כבר נאמר – יורד מהספירה. הקורא שלקח אותו כבר לא יראה אותו אצלו.")}</p>
+    <form class="rs-row" data-reset-unit>
+      <b>${esc(scheme(c.scheme).one)}</b>
+      ${books > 1 ? `<select name="book" aria-label="${T("ספר")}">${bookOpts}</select>` : '<input type="hidden" name="book" value="1">'}
+      <select name="unit" aria-label="${esc(scheme(c.scheme).one)}">${unitOpts}</select>
+      <button class="btn line sm">${T("איפוס")}</button>
+    </form>
+    <form class="rs-row" data-reset-book>
+      <b>${T("ספר שלם")}</b>
+      ${books > 1 ? `<select name="book" aria-label="${T("ספר")}">${bookOpts}</select>` : '<input type="hidden" name="book" value="1">'}
+      <button class="btn line sm">${T("איפוס הספר")}</button>
+    </form>
+    <p class="muted small">${T("לאפס קורא מסוים: ברשימת הקוראים למעלה, \"איפוס הקריאה של הקורא\".")}</p>
+    <div class="rs-all">
+      <b>${T("ניקוי כל הגיוס")}</b>
+      <p class="muted small">${T("הגיוס מתחיל מאפס: כל הקוראים, השגרירים, הקבלות והספירה נמחקים. הפרטים, ההקדשה, התמונה והקישור נשארים.")}</p>
+      <button class="btn danger sm" data-reset-all>${T("לנקות את כל הגיוס")}</button>
+    </div>
+  </details>`;
 }
 
 // כמה נכנסו, כמה לקחו, וכמה נכנסו ולא לקחו

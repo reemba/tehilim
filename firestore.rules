@@ -64,7 +64,21 @@ service cloud.firestore {
           && optStr(d.description, 2000) && inRange(d.goal_books, 1, 1000) && optStr(d.end_date, 10);
       }
 
-      allow update: if counters() || ownerEdit()
+      // מי שפתח את הגיוס (או מנהל האתר) יכול לנהל אותו: גם לאפס פרקים, ספרים וקוראים
+      function manager() {
+        return request.auth != null && (campBefore().get('owner', '') == request.auth.uid || isAdmin());
+      }
+      // איפוס: המונים יכולים גם לרדת, אבל לא מתחת לאפס
+      function ownerReset() {
+        let d = request.resource.data;
+        return request.auth != null && (resource.data.get('owner', '') == request.auth.uid || isAdmin())
+          && changedOnly(['next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs'])
+          && d.next_unit is int && d.next_unit >= 0 && d.done_units is int && d.done_units >= 0
+          && d.people is int && d.people >= 0 && d.ambassadors_count is int && d.ambassadors_count >= 0
+          && d.dmap is map && d.hs is map;
+      }
+
+      allow update: if counters() || ownerEdit() || ownerReset()
         || (isAdmin() && changedOnly(['hidden']) && request.resource.data.hidden is bool);
 
       function counters() { return changedOnly(['next_unit', 'done_units', 'people', 'ambassadors_count', 'dmap', 'hs'])
@@ -109,14 +123,18 @@ service cloud.firestore {
               && freshRange(request.resource.data.ranges[resource.data.ranges.size()])
               && delta('size') == request.resource.data.ranges[resource.data.ranges.size()].n)
           );
+        // איפוס בידי מי שפתח את הגיוס: משחררים יחידות ומורידים מונים
+        allow update: if manager() && changedOnly(['u', 'done', 'people'])
+          && request.resource.data.done is int && request.resource.data.done >= 0
+          && request.resource.data.people is int && request.resource.data.people >= 0;
 
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || manager();
       }
 
       // העמוד האישי של קורא: אפשר לקרוא רק מי שמכיר את המזהה, ואי אפשר לקבל רשימה
       match /commitments/{t} {
         allow get: if true;
-        allow list: if isAdmin();
+        allow list: if isAdmin() || manager();
         allow create: if request.resource.data.keys().hasOnly(['name', 'holder', 'units', 'created_at'])
           && str(request.resource.data.name, 80)
           && str(request.resource.data.holder, 20)
@@ -127,8 +145,9 @@ service cloud.firestore {
         // החלפת חלק: רק רשימת היחידות משתנה, באותו אורך
         allow update: if changedOnly(['units'])
           && request.resource.data.units is list
-          && request.resource.data.units.size() == resource.data.units.size();
-        allow delete: if isAdmin();
+          && (request.resource.data.units.size() == resource.data.units.size()
+            || (manager() && request.resource.data.units.size() < resource.data.units.size()));
+        allow delete: if isAdmin() || manager();
       }
 
       // קבלות טובות: כל אחד יכול להוסיף (גם בלי שם). מי שפתח את הגיוס ומנהל האתר יכולים למחוק
@@ -168,7 +187,7 @@ service cloud.firestore {
           && request.resource.data.size() < 2000
           && (!('u' in request.resource.data) || !('u' in resource.data) || inRange(delta('u'), 0, 1))
           && (!('j' in request.resource.data) || !('j' in resource.data) || inRange(delta('j'), 0, 1));
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || manager();
       }
 
       // רשימה ציבורית של מי שהצטרף (בלי המזהה הפרטי)
@@ -180,7 +199,7 @@ service cloud.firestore {
           && optStr(request.resource.data.holder_name, 80)
           && request.resource.data.created_at == request.time;
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() || manager();
       }
     }
   }

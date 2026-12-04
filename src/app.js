@@ -431,6 +431,19 @@ async function submit(action, f) {
 }
 
 document.addEventListener('submit', async (e) => {
+  const rf = e.target.closest('[data-reset-unit],[data-reset-book]');
+  if (rf && lastReaders) {
+    e.preventDefault();
+    const { c } = lastReaders; const U = perBook(c.scheme);
+    const book = Number(rf.book.value) || 1;
+    const isBook = rf.hasAttribute('data-reset-book');
+    const u = (book - 1) * U + (isBook ? 0 : Number(rf.unit.value));
+    const what = isBook ? `${T("ספר")} ${book}` : `${unitInfo(c.scheme, u).name}${c.goal_books > 1 || book > 1 ? ` (${T("ספר")} ${book})` : ''}`;
+    if (!confirm(`${T("לאפס את {0}? מה שנלקח יחזור להיות פנוי, ומה שנאמר יירד מהספירה.", [what])}`)) return;
+    const b = rf.querySelector('button'); b.disabled = true;
+    try { const n = isBook ? await data.resetBook(c.slug, book) : await data.resetUnits(c.slug, [u]); bust(); toast(n ? T('אופסו {0}', [n]) : T('לא היה מה לאפס – זה כבר פנוי')); render(); } catch (err) { b.disabled = false; alert(err.message); }
+    return;
+  }
   e.preventDefault();
   const form = e.target;
   const btn = form.querySelector('button:not([type=button])');
@@ -641,6 +654,22 @@ document.addEventListener('click', async (e) => {
   if (hd) {
     hd.disabled = true;
     try { await data.setHidden(hd.dataset.hide, hd.dataset.v === '1'); render(); } catch (err) { hd.disabled = false; alert(err.message); }
+    return;
+  }
+  const rr = e.target.closest('[data-rreset]');
+  if (rr && lastReaders) {
+    if (!confirm(`${T("לאפס את כל מה ש{0} לקח/ה? החלקים יחזרו להיות פנויים, ומה שכבר נאמר יירד מהספירה.", [rr.dataset.rname || T('הקורא')])}`)) return;
+    rr.disabled = true;
+    try { const n = await data.resetReader(lastReaders.c.slug, rr.dataset.rreset); bust(); toast(T('אופסו {0}', [n])); render(); } catch (err) { rr.disabled = false; alert(err.message); }
+    return;
+  }
+  const ra = e.target.closest('[data-reset-all]');
+  if (ra && lastReaders) {
+    if (!confirm(`${T("לנקות את כל הגיוס ולהתחיל מאפס? כל הקוראים, השגרירים והספירה יימחקו. אי אפשר לבטל.")}`)) return;
+    const w = prompt(`${T("כדי לאשר, כתבו: {0}", [T('לנקות')])}`);
+    if ((w || '').trim() !== T('לנקות')) return;
+    ra.disabled = true; ra.textContent = `${T("מנקה…")}`;
+    try { await data.resetCampaign(lastReaders.c.slug); bust(); toast(T('הגיוס נוקה והתחיל מאפס')); render(); } catch (err) { ra.disabled = false; ra.textContent = `${T("לנקות את כל הגיוס")}`; alert(err.message); }
     return;
   }
   const dl = e.target.closest('[data-del]');

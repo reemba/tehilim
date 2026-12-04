@@ -669,3 +669,10 @@ html:not(.can-share) .share-row{grid-template-columns:1fr}
 
 .dh-link{display:block;text-decoration:none;color:inherit;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid #ffffff2e}
 .dh-link .dh{margin:0}
+.linkbtn.danger{color:var(--err);font-size:13px}
+.rr-reset{display:block;margin-top:4px}
+.reset-box{margin-top:26px;border:1.5px solid #ecc3c0;border-radius:14px;padding:12px 14px;background:#fffafa}
+.reset-box summary{cursor:pointer;font-weight:700;color:var(--err)}
+.rs-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.rs-row select{padding:8px;border-radius:10px;border:1px solid #ddd;font:inherit;max-width:48%}
+.rs-all{border-top:1px dashed #ecc3c0;margin-top:12px;padding-top:10px}

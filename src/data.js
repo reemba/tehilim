@@ -658,3 +658,101 @@ export function trackJoin(slug, holder) {
 export async function getStats(slug) {
   try { const d = await getDoc(statsRef(slug)); return d.exists() ? d.data() : {}; } catch { return {}; }
 }
+
+// ---------- ניהול הגיוס: איפוס וניקוי (רק מי שפתח את הגיוס, או מנהל האתר) ----------
+// איפוס יחידות: היחידה חוזרת להיות פנויה. אם כבר נאמרה, היא יורדת מהספירה.
+// הקורא שלקח אותה מאבד אותה מהעמוד האישי; קורא שלא נשאר לו כלום יורד ממספר הקוראים.
+const noPerm = (e) => denied(e, T('אין הרשאה. כנראה שכללי האבטחה החדשים (עם האיפוס) עוד לא פורסמו ב-Firebase.'));
+// הורדה במונה. בלי "מינוס אפס", שנשמר כשבר ולא כמספר שלם
+const dec = (x) => increment(x > 0 ? -x : 0);
+export async function resetUnits(slug, units, { dropToken = null } = {}) {
+  const holders = await listHolders(slug);
+  const owner = (u) => holders.find((h) => (h.ranges || []).some((r) => u >= r.s && u < r.s + r.n));
+  const byH = new Map();
+  for (const u of new Set(units)) { const h = owner(u); if (h) { if (!byH.has(h.id)) byH.set(h.id, []); byH.get(h.id).push(u); } }
+  let count = 0;
+  await withRetry(() => runTransaction(db, async (t) => {
+    const cref = campRef(slug);
+    const cs = await t.get(cref);
+    if (!cs.exists()) throw new UserError(`${T("הגיוס לא נמצא")}`);
+    const c = cs.data(); const U = perBook(c.scheme);
+    const hdocs = new Map();
+    for (const id of byH.keys()) { const d = await t.get(holderRef(slug, id)); if (d.exists()) hdocs.set(id, d.data()); }
+    // מי הקוראים שנוגעים בדבר
+    const toks = new Set(dropToken ? [dropToken] : []);
+    for (const [id, us] of byH) for (const u of us) { const e = hdocs.get(id)?.u?.[u]; if (e?.c) toks.add(e.c); }
+    const cms = new Map();
+    for (const tok of toks) { const d = await t.get(doc(cref, 'commitments', tok)); if (d.exists()) cms.set(tok, d.data()); }
+    const gone = new Set(units);
+    const camp = {}; let doneAll = 0; let peopleAll = 0; const dm = {};
+    count = 0;
+    for (const [id, us] of byH) {
+      const h = hdocs.get(id); if (!h) continue;
+      const upd = {}; let dn = 0;
+      for (const u of us) {
+        const e = h.u?.[u]; if (!e) continue;
+        upd[`u.${u}`] = deleteField(); count++;
+        if (e.s === 'd') {
+          dn++;
+          const key = `b${Math.floor(u / U)}`; const k = u % U;
+          const cur = dm[key] ?? (c.dmap?.[key] || '0'.repeat(U));
+          dm[key] = cur.slice(0, k) + '0' + cur.slice(k + 1);
+        }
+      }
+      // קוראים של המחזיק הזה שלא נשאר להם כלום
+      let pp = 0;
+      for (const [tok, cm] of cms) {
+        if (cm.holder !== id) continue;
+        const left = tok === dropToken ? [] : cm.units.filter((x) => !gone.has(x));
+        if (!left.length) pp++;
+      }
+      if (!Object.keys(upd).length && !pp) continue;
+      t.update(holderRef(slug, id), { ...upd, done: dec(dn), people: dec(Math.min(pp, h.people || 0)) });
+      camp[`hs.${id}.done`] = dec(dn);
+      camp[`hs.${id}.people`] = dec(Math.min(pp, c.hs?.[id]?.people || 0));
+      doneAll += dn; peopleAll += Math.min(pp, h.people || 0);
+    }
+    for (const [tok, cm] of cms) {
+      const left = tok === dropToken ? [] : cm.units.filter((x) => !gone.has(x));
+      if (!left.length) t.delete(doc(cref, 'commitments', tok));
+      else if (left.length !== cm.units.length) t.update(doc(cref, 'commitments', tok), { units: left });
+    }
+    if (dropToken && !cms.has(dropToken)) { /* אין עמוד אישי: רק היחידות */ }
+    t.update(cref, {
+      ...camp,
+      done_units: dec(Math.min(doneAll, c.done_units || 0)),
+      people: dec(Math.min(peopleAll, c.people || 0)),
+      ...Object.fromEntries(Object.entries(dm).map(([k, v]) => [`dmap.${k}`, v])),
+    });
+  })).catch(noPerm);
+  return count;
+}
+// איפוס ספר שלם (מספר ספר מ-1)
+export async function resetBook(slug, book) {
+  const c = await getCampaign(slug); const U = perBook(c.scheme);
+  return resetUnits(slug, Array.from({ length: U }, (_, i) => (book - 1) * U + i));
+}
+// איפוס כל מה שקורא אחד לקח
+export async function resetReader(slug, token) {
+  const holders = await listHolders(slug);
+  const units = [];
+  for (const h of holders) for (const [k, e] of Object.entries(h.u || {})) if (e?.c === token) units.push(Number(k));
+  return resetUnits(slug, units, { dropToken: token });
+}
+// ניקוי מלא: הגיוס חוזר להתחלה, עם אותם פרטים ואותו קישור
+export async function resetCampaign(slug) {
+  try {
+    const refs = [];
+    for (const sub of ['holders', 'commitments', 'joins', 'kabbalot']) {
+      const s = await getDocs(collection(campRef(slug), sub));
+      s.docs.forEach((d) => refs.push(d.ref));
+    }
+    refs.push(doc(campRef(slug), 'stats', 'v'));
+    for (let i = 0; i < refs.length; i += 450) {
+      const b = writeBatch(db);
+      refs.slice(i, i + 450).forEach((r) => b.delete(r));
+      await b.commit();
+    }
+    await updateDoc(campRef(slug), { next_unit: 0, done_units: 0, people: 0, ambassadors_count: 0, dmap: {}, hs: {} });
+  } catch (e) { noPerm(e); }
+}
