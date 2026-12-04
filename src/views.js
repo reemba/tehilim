@@ -572,7 +572,7 @@ export function whoBlock(c, readers = [], recent = []) {
   const ms = nextMilestone(c);
   const rows = list.map((r) => {
     const n = r.units.length;
-    const st = r.done === n ? `<span class="wst ok">✓ ${n === 1 ? 'נאמר' : 'סיים/ה הכול'}</span>`
+    const st = r.done === n ? `<span class="wst ok">🏅 ${n === 1 ? 'נאמר' : 'סיים/ה הכול'}</span>`
       : r.done ? `<span class="wst">✓ ${r.done} מתוך ${n}</span>` : '<span class="wst live"><i></i>קורא/ת עכשיו</span>';
     return `<li class="who-r">${avatar(r.name)}
       <span class="grow"><span class="who-top"><b>${esc(isAnon(r.name) || r.noName ? 'אנונימי' : r.name)}</b><small>${esc(agoShort(r.joined))}</small></span>
@@ -612,12 +612,12 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
     const segN = Math.min(h.size || 1, 30); const segD = full ? segN : Math.floor((h.done / (h.size || 1)) * segN);
     const segs = Array.from({ length: segN }, (_, k) => `<i${k < segD ? ' class="on"' : ''}></i>`).join('');
     return `<div class="ambc${full ? ' full' : ''}${i >= 6 ? ' more' : ''}">
-      <a class="ambc-h" href="${href}"><span class="ambc-ring" style="--p:${p}">${avatar(h.name)}</span>
+      <a class="ambc-h" href="${href}"><span class="ambc-ring" style="--p:${p}">${avatar(h.name)}${full ? '<span class="medal" title="השלים/ה את החלק">🏅</span>' : ''}</span>
         <span class="grow"><b>${esc(h.name)}</b>
           <small>${h.done} מתוך ${h.size} ${esc(s.many)} נאמרו · ${h.people ? (h.people === 1 ? 'קורא אחד' : `${h.people} קוראים`) : 'עוד אין קוראים'}</small></span>
         <span class="ambc-pc">${full ? '✓' : `${Math.floor(p)}%`}</span></a>
       <div class="ambc-seg" aria-hidden="true">${segs}</div>
-      ${full ? '<p class="ambc-ok">החלק הושלם. יישר כוח!</p>' : `<a class="ambc-go" href="${href}">${I.book} לקחת פרק מהחלק של ${esc(h.name)}</a>`}
+      ${full ? '<p class="ambc-ok">🏅 השלים/ה את כל החלק. יישר כוח!</p>' : `<a class="ambc-go" href="${href}">${I.book} לקחת פרק מהחלק של ${esc(h.name)}</a>`}
     </div>`;
   }).join('');
   const ambMore = ambs.length > 6 ? `<button class="btn line wide" data-amball>להציג את כל ${ambs.length} השגרירים</button>` : '';
