@@ -810,17 +810,18 @@ function dayPick() {
 }
 // מדליונים של כמויות עם משמעות (בגיוס לפי פרקים)
 const MEDALLIONS = [
-  { n: 1, big: '1', lbl: `${T("פרק אחד")}`, sub: `${T("כל פרק נספר")}` },
-  { n: 10, big: '10', lbl: `${T("10 פרקים")}`, sub: `${T("כנגד עשרה לשונות שבח")}` },
-  { n: 18, big: `${T("חי")}`, lbl: `${T("18 פרקים")}`, sub: `${T("חי פרקים, לחיים")}` },
-  { n: 36, big: `${T("ל״ו")}`, lbl: `${T("36 פרקים")}`, sub: `${T("כנגד ל״ו צדיקים")}` },
+  { n: 1, t: 'blue', big: '1', lbl: `${T("פרק אחד")}`, sub: `${T("כל פרק נספר")}` },
+  { n: 10, t: 'silver', big: '10', lbl: `${T("10 פרקים")}`, sub: `${T("כנגד עשרה לשונות שבח")}` },
+  { n: 18, t: 'gold', big: `${T("חי")}`, lbl: `${T("18 פרקים")}`, sub: `${T("חי פרקים, לחיים")}` },
+  { n: 36, t: 'royal', big: `${T("ל״ו")}`, lbl: `${T("36 פרקים")}`, sub: `${T("כנגד ל״ו צדיקים")}` },
 ];
 function medallions(max, dayOk) {
   const ms = MEDALLIONS.filter((m) => m.n <= max);
-  const tile = (val, big, lbl, sub, on) => `<label class="mdl"><input type="radio" name="count" value="${val}" ${on ? 'checked' : ''}>
+  // צבע לפי גודל ההתחייבות: כחול, כסף, זהב, ומעליו סגול מלכותי
+  const tile = (val, big, lbl, sub, on, t = 'plain') => `<label class="mdl t-${t}"><input type="radio" name="count" value="${val}" ${on ? 'checked' : ''}>
       <span class="mdl-c"><b>${big}</b></span><span class="mdl-l">${lbl}</span><small>${sub}</small></label>`;
-  return `<div class="mdls">${ms.map((m, i) => tile(m.n, m.big, m.lbl, m.sub, i === 0)).join('')}
-    ${dayOk ? tile('day', `${T("יום")}`, `${T("יום שלם")}`, `${T("לפי ימי השבוע")}`) : ''}
+  return `<div class="mdls">${ms.map((m, i) => tile(m.n, m.big, m.lbl, m.sub, i === 0, m.t)).join('')}
+    ${dayOk ? tile('day', `${T("יום")}`, `${T("יום שלם")}`, `${T("לפי ימי השבוע")}`, false, 'gold') : ''}
     ${max > 1 ? tile('other', '…', `${T("מספר אחר")}`, `${T("עד {0} פרקים", [max])}`, !ms.length) : ''}</div>`;
 }
 function takeForm(action, s, max) {
