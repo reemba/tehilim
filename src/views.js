@@ -619,6 +619,43 @@ function whoWrap(c, rows, more, left, ms, s, today, recent) {
 }
 
 // ---------------- דף גיוס ----------------
+
+// ---------------- ההקדשה במרכז: סמל, כותרת ו"יהי רצון" לפי סוג ההקדשה ----------------
+const DED_ICON = {
+  'לעילוי נשמת': 'ner', 'לרפואת': I.heart, 'להצלחת': I.star, 'לזיווג הגון עבור': I.heart, // i18n-skip
+  'לזרע של קיימא עבור': I.heart, 'לישועת': I.star, 'להודיה על': I.star, 'לזכות': I.star, // i18n-skip
+};
+const dedSub = (c) => (c.dedication_type === 'לרפואת' ? T("בתוך שאר חולי ישראל") : c.dedication_type === 'לעילוי נשמת' ? T("ת.נ.צ.ב.ה") : ''); // i18n-skip
+export function dedHero(c, title = true) {
+  const ic = DED_ICON[c.dedication_type] || I.star;
+  return `<div class="dh">
+    ${ic === 'ner' ? '' : `<span class="dh-ic" aria-hidden="true">${ic}</span>`}
+    <span class="dh-t">${esc(T(c.dedication_type))}</span>
+    <h1 class="dh-n">${esc(c.names)}</h1>
+    ${dedSub(c) ? `<span class="dh-s">${esc(dedSub(c))}</span>` : ''}
+    ${title ? `<p class="dh-title">${esc(c.title)}</p>` : ''}
+  </div>`;
+}
+const YR = {
+  'לרפואת': 'יהי רצון מלפניך, ה׳ אלוקינו ואלוקי אבותינו, שתשלח במהרה רפואה שלמה מן השמים, רפואת הנפש ורפואת הגוף, ל{0} בתוך שאר חולי ישראל.',
+  'לעילוי נשמת': 'יהי רצון מלפניך, שתהא אמירת התהילים הזו לעילוי נשמת {0}, ותהא הנשמה צרורה בצרור החיים.',
+  'להצלחת': 'יהי רצון מלפניך, שתשלח ברכה והצלחה ל{0} בכל מעשה ידיהם, ותמלא משאלות ליבם לטובה.',
+  'לזיווג הגון עבור': 'יהי רצון מלפניך, שתזמין במהרה זיווג הגון ל{0}.',
+  'לזרע של קיימא עבור': 'יהי רצון מלפניך, שתברך את {0} בזרע של קיימא.',
+  'לישועת': 'יהי רצון מלפניך, שתשלח ישועה ורחמים ל{0}.',
+  'להודיה על': 'הודו לה׳ כי טוב, כי לעולם חסדו. אמירת התהילים בהודיה על {0}.',
+  'לזכות': 'יהי רצון מלפניך, שתהא אמירת התהילים הזו לזכות {0}, ותשלח ברכה בכל מעשה ידיהם.',
+};
+function kavana(c) {
+  const t = YR[c.dedication_type];
+  return `<div class="kav">
+    <span class="kav-ic" aria-hidden="true">${(DED_ICON[c.dedication_type] || I.star) === 'ner' ? NER_MINI : (DED_ICON[c.dedication_type] || I.star)}</span>
+    <small>${T("הפרק הזה נאמר")}</small>
+    <b>${esc(T(c.dedication_type))} ${esc(c.names)}</b>
+    ${t ? `<p>${esc(T(t, [c.names]))}</p>` : ''}
+  </div>`;
+}
+
 export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, book, editable, photo, my, readers = [] }) {
   const s = scheme(c.scheme); const U = s.units.length;
   const goal = c.goal_books * U;
@@ -662,7 +699,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
         ${editable ? `<a class="owner" href="#/share/${esc(c.slug)}">${I.share} ${T("תמונה וקוד לשיתוף")}</a>` : ''}
         ${editable && c.done_units >= goal ? `<a class="reached" href="#/edit/${esc(c.slug)}">${I.star} ${T("היעד הושג! להגדלת היעד")}</a>` : ''}
         ${memorial(c, photo)}
-        <h1>${esc(c.title)}</h1>
+        ${dedHero(c)}
         ${c.description ? `<p class="lead">${esc(c.description).replace(/\n/g, '<br>')}</p>` : ''}
         ${progressBlock(c, recent)}
         ${myBox(c, my)}
@@ -855,7 +892,7 @@ export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
   <section class="sky">
     <div class="wrap hero">
       <div>
-        <p class="kicker"><a href="#/c/${esc(c.slug)}">${esc(c.title)}</a></p>
+        <a class="amb-ded" href="#/c/${esc(c.slug)}"><span class="dh-ic" aria-hidden="true">${(DED_ICON[c.dedication_type] || I.star) === 'ner' ? NER_MINI : (DED_ICON[c.dedication_type] || I.star)}</span><span>${T("גיוס תהילים")} ${esc(T(c.dedication_type))} <b>${esc(c.names)}</b></span></a>
         <div class="amb-head">
           <span class="amb-av" aria-hidden="true">${esc([...h.name][0] || '·')}</span>
           <div><span class="amb-role">${amb ? `${I.star} ${T("שגריר/ה בגיוס")}` : T('המאגר הכללי')}</span><h1>${esc(hn(h.name))}</h1></div>
@@ -1022,7 +1059,7 @@ export function readPage({ cm, u, text, en, tl = 'he', fs }) {
   }).join('');
   const others = cm.units.filter((x) => x.u !== u && (x.s === 'mine' || x.s === 'reclaim'));
   const doneBtn = me && me.s === 'done'
-    ? `<p class="ok center">${T("✓ החלק הזה כבר סומן כנאמר")}</p>`
+    ? `<div class="said"><b>${T("✓ נאמר {0} {1}", [esc(T(c.dedication_type)), esc(c.names)])}</b><span>${T("עד עכשיו נאמרו בגיוס {0}. תודה שהוספת את שלך.", [esc(cnt(c.scheme, c.done_units))])}</span></div>`
     : me && me.s === 'released' ? `<p class="muted center">${T("החלק הזה עבר לקורא אחר. אפשר לקרוא, אבל לא לסמן.")}</p>`
       : `<button class="btn big" data-done="${u}">${T("סיימתי ✓")}</button>
          <p><button class="linkbtn" data-swap="${u}">${T("להחליף לחלק אחר")}</button></p>`;
@@ -1044,7 +1081,7 @@ export function readPage({ cm, u, text, en, tl = 'he', fs }) {
         <button class="comm-btn" data-comm>${I.book} ${T("פרשנים")}</button></div>
       ${LANG !== 'he' ? `<div class="chips tabs tl-tabs" role="group" aria-label="${T("שפת הטקסט")}">${[['he', 'עברית'], ['en', 'English'], ['both', T('עברית + English')]].map(([k, l]) => `<button class="tab${tl === k ? ' on' : ''}" data-tl="${k}">${l}</button>`).join('')}</div>` : ''}
     </header>
-    <div class="yr">${T("יהי רצון שאמירת התהילים תעמוד")} ${esc(T(c.dedication_type))} ${esc(c.names)}</div>
+    ${kavana(c)}
     ${body}
     <div class="center done-row">${doneBtn}${kab}
       <div class="row center" style="margin-top:14px">

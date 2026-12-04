@@ -647,3 +647,22 @@ html:not(.can-share) .share-row{grid-template-columns:1fr}
 .btn.copied{background:#e8f5ec;border-color:#9fd3b0;color:var(--ok)}
 .savelink{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#f3f6fb;border:1px solid #dbe5f3;padding:10px 12px;border-radius:14px;font-size:14px}
 .savelink .btn{flex:none}
+
+/* ההקדשה במרכז */
+.dh{display:grid;justify-items:start;gap:2px;margin:6px 0 10px}
+.dh-ic{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#ffffff1f;border:1.5px solid #ffe2a07a;color:#ffe2a0;margin-bottom:6px}
+.dh-ic .ic{width:22px;height:22px}
+.dh-t{font-family:"Frank Ruhl Libre",serif;font-size:21px;color:#ffe2a0;font-weight:700}
+.dh-n{font-size:clamp(34px,9vw,52px);line-height:1.1;color:#fff}
+.dh-s{color:#d9e6fb;font-size:15px}
+.dh-title{margin:10px 0 0;font-weight:700;color:#fff;background:#ffffff1a;border-radius:99px;padding:4px 14px;font-size:15px}
+.amb-ded{display:inline-flex;align-items:center;gap:8px;color:#ffe2a0;text-decoration:none;font-size:15px;margin-bottom:10px;background:#ffffff14;border:1px solid #ffe2a055;border-radius:99px;padding:4px 14px 4px 6px}
+.amb-ded .dh-ic{width:28px;height:28px;margin:0;border-width:1px}.amb-ded .dh-ic .ic{width:15px;height:15px}
+.amb-ded b{color:#fff}
+.kav{display:grid;justify-items:center;text-align:center;gap:2px;background:linear-gradient(180deg,var(--gold-pale),#fff);border:1px solid var(--gold-soft);border-radius:18px;padding:16px 18px;margin:18px 0 22px}
+.kav-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid var(--gold-soft);color:var(--gold-deep);margin-bottom:4px}
+.kav small{color:var(--muted);font-size:13px}
+.kav b{font-family:"Frank Ruhl Libre",serif;font-size:22px;color:var(--blue-deep)}
+.kav p{margin:8px 0 0;font-family:"Noto Serif Hebrew",serif;color:var(--gold-deep);font-size:16px;line-height:1.7}
+.said{display:grid;gap:4px;justify-items:center;text-align:center;background:#eaf6ee;border:1px solid #bfe3cb;border-radius:16px;padding:14px;margin-bottom:12px}
+.said b{color:var(--ok);font-size:18px}.said span{color:var(--muted);font-size:14px}

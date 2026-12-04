@@ -597,5 +597,17 @@ export default {
 "שיתוף בדרך אחרת": "More sharing options",
 "העתקת הקישור": "Copy the link",
 "אצל {0} נשארו עוד {1}. הפרק הבא יכול להיות שלך!": "{0} still has {1} left. The next chapter could be yours!",
-"ועוד {0} ›": "and {0} more ›"
+"ועוד {0} ›": "and {0} more ›",
+"הפרק הזה נאמר": "This chapter is said",
+"גיוס תהילים": "Tehillim campaign",
+"✓ נאמר {0} {1}": "✓ Said {0} {1}",
+"עד עכשיו נאמרו בגיוס {0}. תודה שהוספת את שלך.": "So far {0} have been said in the campaign. Thank you for adding yours.",
+"יהי רצון מלפניך, ה׳ אלוקינו ואלוקי אבותינו, שתשלח במהרה רפואה שלמה מן השמים, רפואת הנפש ורפואת הגוף, ל{0} בתוך שאר חולי ישראל.": "May it be Your will, Hashem our God and God of our fathers, to swiftly send a complete recovery from Heaven, healing of body and soul, to {0}, among all the sick of Israel.",
+"יהי רצון מלפניך, שתהא אמירת התהילים הזו לעילוי נשמת {0}, ותהא הנשמה צרורה בצרור החיים.": "May it be Your will that this saying of Tehillim be for the elevation of the soul of {0}, and may the soul be bound in the bond of life.",
+"יהי רצון מלפניך, שתשלח ברכה והצלחה ל{0} בכל מעשה ידיהם, ותמלא משאלות ליבם לטובה.": "May it be Your will to send blessing and success to {0} in all their deeds, and to fulfil the wishes of their heart for good.",
+"יהי רצון מלפניך, שתזמין במהרה זיווג הגון ל{0}.": "May it be Your will to swiftly send a fitting match to {0}.",
+"יהי רצון מלפניך, שתברך את {0} בזרע של קיימא.": "May it be Your will to bless {0} with children.",
+"יהי רצון מלפניך, שתשלח ישועה ורחמים ל{0}.": "May it be Your will to send salvation and mercy to {0}.",
+"הודו לה׳ כי טוב, כי לעולם חסדו. אמירת התהילים בהודיה על {0}.": "Give thanks to Hashem for He is good, for His kindness endures forever. This Tehillim is said in thanksgiving for {0}.",
+"יהי רצון מלפניך, שתהא אמירת התהילים הזו לזכות {0}, ותשלח ברכה בכל מעשה ידיהם.": "May it be Your will that this saying of Tehillim be in merit of {0}, and send blessing in all their deeds."
 };
