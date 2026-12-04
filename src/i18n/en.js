@@ -596,5 +596,6 @@ export default {
 "שותפים בתהילים · אומרים יחד, כל פרק נספר": "Partners in Tehillim · Saying it together, every chapter counts",
 "שיתוף בדרך אחרת": "More sharing options",
 "העתקת הקישור": "Copy the link",
-"אצל {0} נשארו עוד {1}. הפרק הבא יכול להיות שלך!": "{0} still has {1} left. The next chapter could be yours!"
+"אצל {0} נשארו עוד {1}. הפרק הבא יכול להיות שלך!": "{0} still has {1} left. The next chapter could be yours!",
+"ועוד {0} ›": "and {0} more ›"
 };

@@ -520,8 +520,11 @@ const myUnits = (my) => Object.entries(my?.u || {}).map(([u, [t, d, at]]) => ({ 
 const myLegend = (my) => (myUnits(my).length ? `<div class="legend"><span><i class="me"></i>${T("הפרקים שלי")}</span></div>` : '');
 function myChips(scheme_, us) {
   const done = us.filter((x) => x.d).map((x) => x.u);
-  const open = us.filter((x) => !x.d).sort((a, b) => a.u - b.u)
-    .map((x) => `<a class="mc" href="#/r/${esc(x.t)}/${x.u}">${esc(unitInfo(scheme_, x.u).name)} ${T("· לקריאה")}</a>`).join('');
+  const all = us.filter((x) => !x.d).sort((a, b) => a.u - b.u);
+  // הרבה חלקים פתוחים (למשל יום שלם): מציגים את הראשונים וקישור לכל השאר
+  const shown = all.length > 6 ? all.slice(0, 4) : all;
+  const open = shown.map((x) => `<a class="mc" href="#/r/${esc(x.t)}/${x.u}">${esc(unitInfo(scheme_, x.u).name)} ${T("· לקריאה")}</a>`).join('')
+    + (all.length > shown.length ? `<a class="mc more" href="#/t/${esc(all[shown.length].t)}">${T("ועוד {0} ›", [all.length - shown.length])}</a>` : '');
   return `${done.length ? `<span class="mc ok">✓ ${esc(unitsSummary(scheme_, done))}</span>` : ''}${open}`;
 }
 export function myBox(c, my) {
