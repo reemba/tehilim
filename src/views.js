@@ -1335,7 +1335,11 @@ function resetBox(c) {
     <div class="rs-all">
       <b>${T("ניקוי כל הגיוס")}</b>
       <p class="muted small">${T("הגיוס מתחיל מאפס: כל הקוראים, השגרירים, הקבלות והספירה נמחקים. הפרטים, ההקדשה, התמונה והקישור נשארים.")}</p>
-      <button class="btn danger sm" data-reset-all>${T("לנקות את כל הגיוס")}</button>
+      <button class="btn danger sm" data-reset-ask>${T("לנקות את כל הגיוס")}</button>
+      <div class="rs-sure" hidden>
+        <p><b>${T("בטוח שרוצים לנקות את כל הגיוס? אי אפשר לבטל.")}</b></p>
+        <div class="row"><button class="btn danger-full sm" data-reset-all>${T("כן, לנקות הכול")}</button><button class="btn line sm" data-reset-cancel>${T("ביטול")}</button></div>
+      </div>
     </div>
   </details>`;
 }

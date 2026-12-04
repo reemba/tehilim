@@ -663,13 +663,16 @@ document.addEventListener('click', async (e) => {
     try { const n = await data.resetReader(lastReaders.c.slug, rr.dataset.rreset); bust(); toast(T('אופסו {0}', [n])); render(); } catch (err) { rr.disabled = false; alert(err.message); }
     return;
   }
+  const rq = e.target.closest('[data-reset-ask],[data-reset-cancel]');
+  if (rq) {
+    const box = rq.closest('.rs-all'); const ask = rq.hasAttribute('data-reset-ask');
+    box.querySelector('.rs-sure').hidden = !ask; box.querySelector('[data-reset-ask]').style.display = ask ? 'none' : '';
+    return;
+  }
   const ra = e.target.closest('[data-reset-all]');
   if (ra && lastReaders) {
-    if (!confirm(`${T("לנקות את כל הגיוס ולהתחיל מאפס? כל הקוראים, השגרירים והספירה יימחקו. אי אפשר לבטל.")}`)) return;
-    const w = prompt(`${T("כדי לאשר, כתבו: {0}", [T('לנקות')])}`);
-    if ((w || '').trim() !== T('לנקות')) return;
     ra.disabled = true; ra.textContent = `${T("מנקה…")}`;
-    try { await data.resetCampaign(lastReaders.c.slug); bust(); toast(T('הגיוס נוקה והתחיל מאפס')); render(); } catch (err) { ra.disabled = false; ra.textContent = `${T("לנקות את כל הגיוס")}`; alert(err.message); }
+    try { await data.resetCampaign(lastReaders.c.slug); bust(); toast(T('הגיוס נוקה והתחיל מאפס')); render(); } catch (err) { ra.disabled = false; ra.textContent = `${T("כן, לנקות הכול")}`; alert(err.message); }
     return;
   }
   const dl = e.target.closest('[data-del]');

@@ -676,3 +676,6 @@ html:not(.can-share) .share-row{grid-template-columns:1fr}
 .rs-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
 .rs-row select{padding:8px;border-radius:10px;border:1px solid #ddd;font:inherit;max-width:48%}
 .rs-all{border-top:1px dashed #ecc3c0;margin-top:12px;padding-top:10px}
+.btn.danger-full{background:var(--err);color:#fff;border:0;box-shadow:none}
+.rs-sure{margin-top:8px;padding:10px 12px;border-radius:12px;background:#fdeceb}
+.rs-sure p{margin:0 0 8px;color:var(--err)}

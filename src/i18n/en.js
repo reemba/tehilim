@@ -629,5 +629,8 @@ export default {
 "לנקות": "clear",
 "כדי לאשר, כתבו: {0}": "To confirm, type: {0}",
 "מנקה…": "Clearing…",
-"הגיוס נוקה והתחיל מאפס": "The campaign was cleared and starts from zero"
+"הגיוס נוקה והתחיל מאפס": "The campaign was cleared and starts from zero",
+"בטוח שרוצים לנקות את כל הגיוס? אי אפשר לבטל.": "Are you sure you want to clear the whole campaign? This can't be undone.",
+"כן, לנקות הכול": "Yes, clear everything",
+"ביטול": "Cancel"
 };
