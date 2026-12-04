@@ -523,3 +523,8 @@ a.cell.taken.me{color:var(--blue-deep);font-family:"Frank Ruhl Libre",serif}
 .rd-h{display:flex;gap:10px;align-items:flex-start}
 .rd-h .grow{display:grid}.rd-h a{color:var(--blue-deep);text-decoration:none}
 .rd-n{white-space:nowrap;color:var(--muted)}.rd-n b{color:#1f7a52;font-size:20px}
+/* מה לקחתי, וסימון בלי להיכנס לקריאה */
+.me-what{margin:0 0 10px;font-size:17px}.me-what b{color:var(--blue-deep);font-family:"Frank Ruhl Libre",serif;font-size:20px}
+.units .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.frombook{margin:14px 0;padding:12px 14px;border:1px dashed var(--gold-soft);border-radius:16px;background:#fffdf8}
+.frombook p{margin:0 0 8px;color:var(--muted);font-size:15px;text-align:center}

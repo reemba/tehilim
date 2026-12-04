@@ -459,16 +459,43 @@ export function pickSheet(c) {
 
 const legend = `<div class="legend"><span><i class="done"></i>נאמר</span><span><i class="taken"></i>בקריאה</span><span><i></i>פנוי</span></div><p class="pick-hint">לחצו על פרק פנוי כדי לבחור אותו</p>`;
 
+// ---------------- סיכום קצר של החלקים: "פרקים א׳–ז׳, י׳" ----------------
+export function unitsSummary(key, list) {
+  const s = scheme(key); const U = s.units.length;
+  const us = [...new Set(list)].sort((a, b) => a - b);
+  if (!us.length) return '';
+  const byBook = new Map();
+  for (const u of us) {
+    const b = Math.floor(u / U); const runs = byBook.get(b) || [];
+    const r = runs[runs.length - 1];
+    if (r && u === r[1] + 1) r[1] = u; else runs.push([u, u]);
+    byBook.set(b, runs);
+  }
+  const lbl = (u) => hebNum((u % U) + 1);
+  const one = (runs) => {
+    const n = runs.reduce((t, [a, b]) => t + b - a + 1, 0);
+    if (key === 'chapters' || key === 'month') {
+      const body = runs.map(([a, b]) => (a === b ? lbl(a) : `${lbl(a)}–${lbl(b)}`)).join(', ');
+      if (key === 'chapters') return n === 1 ? `פרק ${body}` : `פרקים ${body}`;
+      return n === 1 ? `יום ${body} לחודש` : `ימים ${body} לחודש`;
+    }
+    return runs.map(([a, b]) => (a === b ? s.name(a % U) : `${s.name(a % U)} עד ${s.name(b % U)}`)).join(', ');
+  };
+  const books = [...byBook.entries()];
+  return books.length === 1 && books[0][0] === 0 ? one(books[0][1])
+    : books.map(([b, runs]) => `${one(runs)} (ספר מס׳ ${b + 1})`).join(' · ');
+}
+
 // ---------------- מה קראתי (מהיומן שבמכשיר) ----------------
 const ANON = 'אנונימי';
 export const isAnon = (n) => !n || n === ANON;
 const myUnits = (my) => Object.entries(my?.u || {}).map(([u, [t, d, at]]) => ({ u: Number(u), t, d, at }));
 const myLegend = (my) => (myUnits(my).length ? '<div class="legend"><span><i class="me"></i>הפרקים שלי</span></div>' : '');
 function myChips(scheme_, us) {
-  return us.sort((a, b) => a.u - b.u).map((x) => {
-    const nm = esc(unitInfo(scheme_, x.u).name);
-    return x.d ? `<span class="mc ok">✓ ${nm}</span>` : `<a class="mc" href="#/r/${esc(x.t)}/${x.u}">${nm} · לקריאה</a>`;
-  }).join('');
+  const done = us.filter((x) => x.d).map((x) => x.u);
+  const open = us.filter((x) => !x.d).sort((a, b) => a.u - b.u)
+    .map((x) => `<a class="mc" href="#/r/${esc(x.t)}/${x.u}">${esc(unitInfo(scheme_, x.u).name)} · לקריאה</a>`).join('');
+  return `${done.length ? `<span class="mc ok">✓ ${esc(unitsSummary(scheme_, done))}</span>` : ''}${open}`;
 }
 export function myBox(c, my) {
   const us = myUnits(my);
@@ -797,8 +824,8 @@ export function minePage({ token, name, c, holder, units }, base) {
     const info = unitInfo(c.scheme, u);
     const status = {
       done: '<span class="ok">✓ נאמר</span>',
-      mine: `<a class="btn sm" href="#/r/${esc(token)}/${u}">לקריאה</a><button class="linkbtn" data-swap="${u}">החלפה לחלק אחר</button>`,
-      reclaim: `<a class="btn sm line" href="#/r/${esc(token)}/${u}">לקריאה</a><small class="muted">עברו 24 שעות, אבל עדיין אפשר לקרוא ולסמן</small>`,
+      mine: `<span class="acts"><a class="btn sm" href="#/r/${esc(token)}/${u}">לקריאה</a><button class="btn sm gold" data-mdone="${u}">קראתי ✓</button></span><button class="linkbtn" data-swap="${u}">החלפה לחלק אחר</button>`,
+      reclaim: `<span class="acts"><a class="btn sm line" href="#/r/${esc(token)}/${u}">לקריאה</a><button class="btn sm gold" data-mdone="${u}">קראתי ✓</button></span><small class="muted">עברו 24 שעות, אבל עדיין אפשר לקרוא ולסמן</small>`,
       released: '<small class="muted">עברו 24 שעות והחלק עבר לקורא אחר</small>',
     }[s];
     const tl = s === 'mine' && exp ? `<small class="tl${exp - Date.now() < 6 * 3600000 ? ' warn' : ''}">${I.clock} ${esc(timeLeft(exp))} לסמן</small>` : '';
@@ -812,10 +839,13 @@ export function minePage({ token, name, c, holder, units }, base) {
     <h1>${isAnon(name) ? 'תודה שהצטרפת' : `${esc(name)}, תודה שהצטרפת`}</h1></div></section>
   <section class="band lift"><div class="panel narrow">
     <div class="me-prog">
+      <p class="me-what">${units.length === 1 ? 'החלק שלך' : 'החלקים שלך'}: <b>${esc(unitsSummary(c.scheme, units.map((x) => x.u)))}</b></p>
       <div class="me-top"><b>${doneN} מתוך ${units.length}</b><span>${left ? (doneN ? 'כל הכבוד, ממשיכים!' : 'בהצלחה! החלק הראשון מחכה לך') : 'סיימת הכול. תזכו למצוות! 🙏'}</span></div>
       <div class="me-steps">${units.map((x) => `<i class="${x.s === 'done' ? 'on' : ''}"></i>`).join('')}</div>
     </div>
     ${left ? (() => { const nx = units.find((x) => x.s === 'mine' || x.s === 'reclaim'); return `<a class="btn gold big wide" href="#/r/${esc(token)}/${nx.u}">${I.book} ${doneN ? 'להמשיך לחלק הבא' : 'להתחיל לקרוא'}</a>`; })() : `<a class="btn line wide" href="#/c/${esc(c.slug)}">לקחת עוד פרק בגיוס</a>`}
+    ${left ? `<div class="frombook"><p>קוראים מספר תהילים משלכם? אפשר לסמן כאן בלי להיכנס לקריאה.</p>
+      <button class="btn line wide" data-mdone="all" data-n="${left}">${I.book} ${left === 1 ? 'קראתי מהספר ✓' : `קראתי מהספר את כל ה־${left} ✓`}</button></div>` : ''}
     ${calRemind(units, c, link)}
     <ul class="units">${rows}</ul>
     <p class="muted small">חלק שלא סומן תוך 24 שעות חוזר למאגר, כדי שהספר ייסגר.</p>
@@ -1108,6 +1138,6 @@ export function remindHtml(pending = []) {
   return p ? `<a class="remind" href="#/${p.open.length === 1 ? `r/${esc(p.cm.token)}/${p.open[0].u}` : `t/${esc(p.cm.token)}`}">
     <span class="remind-i">${I.book}</span>
     <span class="grow"><b>${isAnon(p.cm.name) ? '' : `${esc(p.cm.name)}, `}${p.open.length === 1 ? 'מחכה לך חלק' : `מחכים לך ${p.open.length} חלקים`}</b>
-    <small>${esc(p.cm.c.title)}${Number.isFinite(p.exp) ? ` · ${esc(timeLeft(p.exp))} לסמן` : ''}</small></span>
+    <small>${esc(unitsSummary(p.cm.c.scheme, p.open.map((x) => x.u)))} · ${esc(p.cm.c.title)}${Number.isFinite(p.exp) ? ` · ${esc(timeLeft(p.exp))} לסמן` : ''}</small></span>
     <span class="btn sm gold">להמשיך</span></a>` : '';
 }

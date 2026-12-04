@@ -381,7 +381,7 @@ document.addEventListener('input', (e) => {
 // ---------- לחיצות ----------
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-print]')) { window.print(); return; }
-  if (e.target.closest('[data-done], [data-swap], [data-kdel], [data-photo-del], [data-hide], [data-del], [data-signin], [data-signout]')) bust();
+  if (e.target.closest('[data-done], [data-mdone], [data-swap], [data-kdel], [data-photo-del], [data-hide], [data-del], [data-signin], [data-signout]')) bust();
   const so = e.target.closest('[data-asort]');
   if (so) {
     so.parentElement.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === so));
@@ -557,6 +557,27 @@ document.addEventListener('click', async (e) => {
     fs = Math.max(18, Math.min(44, fs + Number(f.dataset.fs)));
     document.querySelector('.reader .page')?.style.setProperty('--fs', `${fs}px`);
     try { localStorage.setItem(FS_KEY, String(fs)); } catch { /* אין אחסון */ }
+    return;
+  }
+  // סימון "קראתי" מהעמוד האישי, למי שקורא מספר משלו
+  const md = e.target.closest('[data-mdone]');
+  if (md) {
+    const m = location.hash.match(/^#\/t\/([\w.-]+)$/);
+    if (!m) return;
+    const all = md.dataset.mdone === 'all'; const n = Number(md.dataset.n || 1);
+    if (all && n > 1 && !confirm(`לסמן שכל ה־${n} נאמרו?`)) return;
+    const was = md.textContent; md.disabled = true; md.textContent = 'רגע…';
+    try {
+      const res = await data.markDone(m[1], all ? undefined : Number(md.dataset.mdone));
+      const cm = await data.getCommitment(m[1]);
+      confetti(res?.goalReached || res?.booksCompleted?.length ? 320 : 160);
+      celebrate(res, cm.c);
+      const y = scrollY; await render(); scrollTo(0, y);
+    } catch (err) {
+      console.error(err);
+      md.disabled = false; md.textContent = was;
+      md.insertAdjacentHTML('afterend', '<p class="error">הסימון לא נשמר. נסו שוב.</p>');
+    }
     return;
   }
   const d = e.target.closest('[data-done]');
