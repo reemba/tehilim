@@ -263,6 +263,7 @@ async function render() {
       if (!c) return v.notFound();
       document.title = `${c.title} ${T("· שותפים בתהילים")}`;
       data.trackVisit(s);
+      data.pruneLog(s, holders);
       const readers = await data.campaignReaders(s, holders, null, { names: false });
       campCtx = { slug: s, c, readers };
       return v.campaignPage({ c, recent, kabs, holders, base: BASE, flash: msg, book: m[2] ? Number(m[2]) : 0, editable: data.canEdit(c), photo, my: data.readLog()[s], readers });

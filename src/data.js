@@ -581,6 +581,25 @@ function logUnits(cm) {
   } catch { /* אין אחסון */ }
 }
 
+// ניקוי היומן במכשיר: מה שכבר לא שייך לקורא בגיוס (למשל אחרי איפוס או ניקוי בידי מי שפתח את הגיוס) יורד.
+// לא נוגעים ברשומות מהדקות האחרונות, כי רשימת המחזיקים עלולה להיות שמורה מלפני הלקיחה.
+export function pruneLog(slug, holders) {
+  try {
+    const log = readLog(); const e = log[slug]; if (!e?.u) return;
+    const held = new Map();
+    for (const h of holders) for (const [k, x] of Object.entries(h.u || {})) if (x?.c) held.set(Number(k), x.c);
+    const fresh = Date.now() - 5 * 60 * 1000;
+    let changed = false;
+    for (const [k, [tok, , at]] of Object.entries(e.u)) {
+      if ((at || 0) > fresh) continue;
+      if (held.get(Number(k)) !== tok) { delete e.u[k]; changed = true; }
+    }
+    if (!changed) return;
+    if (!Object.keys(e.u).length) delete log[slug];
+    localStorage.setItem(LOG_KEY, JSON.stringify(log));
+  } catch { /* אין אחסון */ }
+}
+
 // ---------- השם שלי (כדי לא להקליד שוב) ----------
 const ME_KEY = 'tehillim-me';
 export function myPrefs() { try { return JSON.parse(localStorage.getItem(ME_KEY) || '{}') || {}; } catch { return {}; } }
