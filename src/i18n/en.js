@@ -632,5 +632,9 @@ export default {
 "הגיוס נוקה והתחיל מאפס": "The campaign was cleared and starts from zero",
 "בטוח שרוצים לנקות את כל הגיוס? אי אפשר לבטל.": "Are you sure you want to clear the whole campaign? This can't be undone.",
 "כן, לנקות הכול": "Yes, clear everything",
-"ביטול": "Cancel"
+"ביטול": "Cancel",
+"לשתף את האתר": "Share the site",
+"מכירים מישהו שרוצה לפתוח גיוס?": "Know someone who wants to start a campaign?",
+"שלחו לו את האתר. פותחים גיוס בכמה דקות, בחינם.": "Send them the site. Starting a campaign takes a few minutes and is free.",
+"אתר לגיוס תהילים: פותחים גיוס לרפואה, להצלחה או לעילוי נשמה, וכל אחד קורא את החלק שלו.": "A site for Tehillim campaigns: start a campaign for healing, success or in memory of a loved one, and everyone reads their part."
 };

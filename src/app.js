@@ -224,7 +224,7 @@ async function render() {
         const pending = await memo('pending', 2 * MIN, () => data.pendingMine().catch(() => []));
         if (id === renderId && pending.length && !document.querySelector('.remind')) app.insertAdjacentHTML('afterbegin', v.remindHtml(pending));
       };
-      return v.home(await memo('home', 3 * MIN, data.listCampaigns));
+      return v.home(await memo('home', 3 * MIN, data.listCampaigns), undefined, `${location.origin}${location.pathname}?s=2`);
     }
     if (path === '/reads') { document.title = `${T("מה קראתי · שותפים בתהילים")}`; return v.readsPage(data.readLog()); }
     if (path === '/new') {

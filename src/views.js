@@ -198,7 +198,7 @@ const BOOK_ART = `<svg class="art" viewBox="0 0 260 190" aria-hidden="true">
   </g>
 </svg>`;
 
-export function home(campaigns, pending = []) {
+export function home(campaigns, pending = [], site = '') {
   const cards = campaigns.map((c) => {
     const U = perBook(c.scheme); const goal = c.goal_books * U;
     return `<a class="camp" href="#/c/${esc(c.slug)}">
@@ -217,7 +217,8 @@ export function home(campaigns, pending = []) {
         <p class="eyebrow">${I.star} ${T("יחד, פרק אחר פרק")}</p>
         <h1>${T("מסיימים ספרי תהילים, יחד")}</h1>
         <p class="lead">${T("פותחים גיוס לרפואה, להצלחה או לעילוי נשמה. שגרירים מחלקים בין החברים, וכל אחד קורא את החלק שלו כאן באתר, עם ניקוד מלא.")}</p>
-        <a class="btn gold big" href="#/new">${T("פתיחת גיוס תהילים")}</a>
+        <div class="cta"><a class="btn gold big" href="#/new">${T("פתיחת גיוס תהילים")}</a>
+        <a class="btn glass" href="#share-site" data-scroll>${I.share} ${T("לשתף את האתר")}</a></div>
       </div>
       ${BOOK_ART}
     </div>
@@ -236,7 +237,15 @@ export function home(campaigns, pending = []) {
       <h2 class="sec">${T("גיוסים פעילים")}</h2>
       <div class="cards">${cards || `<p class="muted">${T("עדיין אין גיוסים. פתחו את הראשון.")}</p>`}</div>
     </div>
-  </section>`;
+  </section>
+  ${site ? `<section class="band" id="share-site" style="padding-top:0">
+    <div class="wrap"><div class="card site-share">
+      <span class="sic gold">${I.share}</span>
+      <h2>${T("מכירים מישהו שרוצה לפתוח גיוס?")}</h2>
+      <p class="muted">${T("שלחו לו את האתר. פותחים גיוס בכמה דקות, בחינם.")}</p>
+      ${shareBox(site, T("אתר לגיוס תהילים: פותחים גיוס לרפואה, להצלחה או לעילוי נשמה, וכל אחד קורא את החלק שלו."))}
+    </div></div>
+  </section>` : ''}`;
 }
 
 // ---------------- פתיחת גיוס ועריכה ----------------
