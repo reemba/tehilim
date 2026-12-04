@@ -39,18 +39,23 @@ const I = {
   clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   share: ic('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
   edit: ic('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>'),
+  link: ic('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>'),
+  wa: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.2a9.7 9.7 0 0 0-8.3 14.8L2.3 21.8l4.9-1.3A9.7 9.7 0 1 0 12 2.2zm0 17.7c-1.5 0-3-.4-4.2-1.2l-.3-.2-2.9.8.8-2.8-.2-.3A8 8 0 1 1 12 19.9zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8 1c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.2z"/></svg>',
   star: ic('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>'),
 };
 export const ICONS = I;
 
 const shareBox = (link, text) => `
   <div class="share">
-    <div class="linkbox"><code>${esc(link)}</code></div>
-    <div class="row">
-      <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}">${T("שליחה בוואטסאפ")}</a>
-      <button class="btn line sm" data-copy="${esc(link)}">${T("העתקת קישור")}</button>
+    <a class="btn wa big" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}">${I.wa} ${T("שליחה בוואטסאפ")}</a>
+    <div class="share-row">
+      <button class="btn line" data-copy="${esc(link)}">${I.link} <span>${T("העתקת קישור")}</span></button>
+      <button class="btn line nshare" data-nshare="${esc(link)}" data-ntext="${esc(text)}">${I.share} <span>${T("שיתוף בדרך אחרת")}</span></button>
     </div>
   </div>`;
+
+// קישור לשמירה אישית (בלי להציג את הכתובת עצמה)
+const saveLink = (label, link) => `<div class="savelink"><span>${label}</span><button class="btn line sm" data-copy="${esc(link)}">${I.link} <span>${T("העתקת הקישור")}</span></button></div>`;
 
 const daysLeft = (c) => {
   if (!c.end_date) return '';
@@ -888,7 +893,9 @@ export function holderPage({ c, h, base, flash, supporters = [], mine, my }) {
     <div class="who-head"><h2 class="sec">${I.people} ${T("הצטרפו דרך")} ${esc(hn(h.name))}</h2>
       ${supporters.length ? `<span class="who-cnt"><b>${supporters.length}</b> ${T("קוראים ·")} <em>${done} ${esc(s.many)} ${T("נאמרו")}</em></span>` : ''}</div>
     ${supRows ? `<ul class="who-list">${supRows}</ul>${supporters.length > 40 ? `<p class="who-more">${T("ועוד {0} ✨", [supporters.length - 40])}</p>` : ''}`
-      : `<p class="muted">${T("עדיין אף אחד.")} ${free > 0 ? `${T("היו הראשונים לקחת פרק מהחלק הזה!")}` : ''}</p>`}
+      : free > 0 ? '' : `<p class="muted">${T("עדיין אף אחד.")}</p>`}
+    ${free > 0 ? `<div class="who-cta"><span>${supRows ? `${T("אצל {0} נשארו עוד {1}. הפרק הבא יכול להיות שלך!", [esc(hn(h.name)), esc(cnt(c.scheme, free))])}` : `${T("היו הראשונים לקחת פרק מהחלק הזה!")}`}</span>
+      <a class="btn gold" href="#take" data-scroll>${I.book} ${T("גם אני לוקח/ת")}</a></div>` : ''}
   </div></div></section>
   <section class="band tint">
     <div class="wrap two">
@@ -988,7 +995,7 @@ export function minePage({ token, name, c, holder, units }, base) {
     ${calRemind(units, c, link)}
     <ul class="units">${rows}</ul>
     <p class="muted small">${T("חלק שלא סומן תוך 24 שעות חוזר למאגר, כדי שהספר ייסגר.")}</p>
-    <div class="linkbox small">${T("שמרו את הקישור לעמוד הזה:")} <code>${esc(link)}</code> <button class="btn line sm" data-copy="${esc(link)}">${T("העתקה")}</button></div>
+    ${saveLink(T("שמרו את הקישור לעמוד הזה:"), link)}
   </div></section>`;
 }
 
@@ -1259,7 +1266,7 @@ export function managePage({ c, holders, readers, amb, base, stats = {} }) {
     </div>
     <h2 class="h" style="margin-top:26px">${I.share} ${T("הקישור")} ${amb ? `${T("שלך")}` : `${T("לגיוס")}`}</h2>
     ${shareBox(link, amb ? `${T(c.dedication_type)} ${c.names}${T(". קחו פרק תהילים מהחלק שלי:")}` : `${T(c.dedication_type)} ${c.names} ${T("– {0}. הצטרפו לגיוס תהילים:", [c.title])}`)}
-    ${amb ? `<div class="linkbox small" style="margin-top:14px">${T("שמרו לעצמכם את הקישור לדף הניהול הזה (לא לשלוח לחברים):")} <code>${esc(`${base}/c/${c.slug}/a/${amb.id}/m`)}</code> <button class="btn line sm" data-copy="${esc(`${base}/c/${c.slug}/a/${amb.id}/m`)}">${T("העתקה")}</button></div>` : ''}
+    ${amb ? `<div style="margin-top:14px">${saveLink(T("שמרו לעצמכם את הקישור לדף הניהול הזה (לא לשלוח לחברים):"), `${base}/c/${c.slug}/a/${amb.id}/m`)}</div>` : ''}
   </div></section>`;
 }
 

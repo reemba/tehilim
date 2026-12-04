@@ -593,5 +593,8 @@ export default {
 "שפת הטקסט": "Text language",
 "עברית + English": "Hebrew + English",
 "English: The Holy Scriptures (JPS 1917), public domain, via Sefaria.": "English: The Holy Scriptures (JPS 1917), public domain, via Sefaria.",
-"שותפים בתהילים · אומרים יחד, כל פרק נספר": "Partners in Tehillim · Saying it together, every chapter counts"
+"שותפים בתהילים · אומרים יחד, כל פרק נספר": "Partners in Tehillim · Saying it together, every chapter counts",
+"שיתוף בדרך אחרת": "More sharing options",
+"העתקת הקישור": "Copy the link",
+"אצל {0} נשארו עוד {1}. הפרק הבא יכול להיות שלך!": "{0} still has {1} left. The next chapter could be yours!"
 };

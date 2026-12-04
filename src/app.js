@@ -552,12 +552,17 @@ document.addEventListener('click', async (e) => {
     try { await data.setPhoto(pd.dataset.photoDel, null); render(); } catch (err) { photoStatus(describeError(err)); }
     return;
   }
+  const ns = e.target.closest('[data-nshare]');
+  if (ns) {
+    try { await navigator.share({ text: ns.dataset.ntext, url: ns.dataset.nshare }); } catch { /* בוטל */ }
+    return;
+  }
   const cp = e.target.closest('[data-copy]');
   if (cp) {
     try {
       await navigator.clipboard.writeText(cp.dataset.copy);
-      const t = cp.textContent; cp.textContent = `${T("הועתק ✓")}`;
-      setTimeout(() => { cp.textContent = t; }, 1800);
+      const t = cp.innerHTML; cp.textContent = `${T("הועתק ✓")}`; cp.classList.add('copied');
+      setTimeout(() => { cp.innerHTML = t; cp.classList.remove('copied'); }, 1800);
     } catch { /* אין הרשאה להעתקה */ }
     return;
   }
@@ -795,6 +800,7 @@ function confetti(count = 160) {
 
 const top = document.getElementById('top');
 const drawTop = (u) => { const h = v.topBar(u, data.isAdmin(u), data.hasLog()); if (top.innerHTML !== h) top.innerHTML = h; };
+if (navigator.share) document.documentElement.classList.add('can-share');
 drawTop(null);
 document.querySelector('body > footer').innerHTML = v.footer();
 // כשמצב ההתחברות מתברר או משתנה, מציירים מחדש רק אם העמוד צויר למשתמש אחר

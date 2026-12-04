@@ -606,14 +606,14 @@ fieldset:has(input[name=count][value=day]:checked) .day-n{display:block!importan
 .mdls{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:6px 0}
 .mdl{position:relative;display:grid;justify-items:center;text-align:center;gap:3px;padding:12px 6px 10px;border-radius:18px;background:#fffdf8;border:1.5px solid var(--line);cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
 .mdl input{position:absolute;opacity:0;pointer-events:none}
-.mdl-c{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#3d78c9,#173a74 70%);box-shadow:inset 0 0 0 3px #e9c96f,inset 0 0 0 5px #173a74,0 6px 14px -6px #173a7499}
-.mdl-c b{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:25px;color:#fff;line-height:1}
+.mdl-c{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ffe7a3,#d8a93f 70%);box-shadow:inset 0 0 0 3px #fff8e4,inset 0 0 0 5px #c99a35,0 6px 14px -6px #c99a35;transition:transform .15s}
+.mdl-c b{font-family:"Frank Ruhl Libre",serif;font-weight:900;font-size:25px;color:#5b3d00;line-height:1}
 .mdl-l{font-weight:800;color:var(--blue-deep);font-size:15px;margin-top:4px}
 .mdl small{font-size:12px;color:var(--muted);line-height:1.3}
 .mdl:hover{transform:translateY(-2px)}
-.mdl:has(input:checked){border-color:var(--gold);background:var(--gold-pale);box-shadow:0 8px 20px -10px #c99a35aa}
-.mdl:has(input:checked) .mdl-c{background:radial-gradient(circle at 35% 30%,#ffe7a3,#d8a93f 70%);box-shadow:inset 0 0 0 3px #fff8e4,inset 0 0 0 5px #c99a35,0 6px 16px -6px #c99a35}
-.mdl:has(input:checked) .mdl-c b{color:#5b3d00}
+.mdl:has(input:checked){border:2px solid var(--blue);background:#eef4fd;box-shadow:0 8px 20px -10px #2459a8aa}
+.mdl:has(input:checked) .mdl-c{transform:scale(1.08)}
+.mdl:has(input:checked)::after{content:"✓";position:absolute;top:7px;inset-inline-start:7px;width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px;font-weight:800;display:grid;place-items:center}
 .mdl:has(input:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
 fieldset:has(.mdl input[value=other]:checked) .other-n{display:flex!important}
 /* היעד הנצמד בדף השגריר */
@@ -635,3 +635,15 @@ fieldset:has(.mdl input[value=other]:checked) .other-n{display:flex!important}
 .vp{margin:0 0 14px}.vp .text{margin:0}.vp .text.en{color:#3c4556;margin-top:2px}
 .vp .text{text-align:start}
 html:not([lang=he]) .mdl-c b{font-size:20px}
+
+/* שיתוף: כפתורים בלבד */
+.share{display:grid;gap:10px;margin-top:6px}
+.share .btn{width:100%;gap:10px}
+.share .btn .ic{width:21px;height:21px}
+.share-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.share-row .btn{padding-inline:10px}
+.nshare{display:none!important}html.can-share .nshare{display:inline-flex!important}
+html:not(.can-share) .share-row{grid-template-columns:1fr}
+.btn.copied{background:#e8f5ec;border-color:#9fd3b0;color:var(--ok)}
+.savelink{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#f3f6fb;border:1px solid #dbe5f3;padding:10px 12px;border-radius:14px;font-size:14px}
+.savelink .btn{flex:none}
