@@ -605,7 +605,6 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
   const ambs = Object.entries(c.hs || {}).filter(([, h]) => h.kind === 'amb')
     .sort(([, a], [, b]) => b.done - a.done || b.size - a.size);
 
-  const MEDAL = ['🥇', '🥈', '🥉'];
   const ambRows = ambs.map(([id, h], i) => {
     const p = h.size ? Math.min(100, (h.done / h.size) * 100) : 0;
     const full = h.size && h.done >= h.size;
@@ -614,7 +613,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
     const segs = Array.from({ length: segN }, (_, k) => `<i${k < segD ? ' class="on"' : ''}></i>`).join('');
     return `<div class="ambc${full ? ' full' : ''}${i >= 6 ? ' more' : ''}">
       <a class="ambc-h" href="${href}"><span class="ambc-ring" style="--p:${p}">${avatar(h.name)}</span>
-        <span class="grow"><b>${h.done && i < 3 ? `${MEDAL[i]} ` : ''}${esc(h.name)}</b>
+        <span class="grow"><b>${esc(h.name)}</b>
           <small>${h.done} מתוך ${h.size} ${esc(s.many)} נאמרו · ${h.people ? (h.people === 1 ? 'קורא אחד' : `${h.people} קוראים`) : 'עוד אין קוראים'}</small></span>
         <span class="ambc-pc">${full ? '✓' : `${Math.floor(p)}%`}</span></a>
       <div class="ambc-seg" aria-hidden="true">${segs}</div>
