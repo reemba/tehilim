@@ -740,7 +740,7 @@ export function campaignPage({ c, recent, kabs = [], holders = [], base, flash, 
         <p class="muted">${T("לוקחים חלק מהגיוס ומקבלים דף וקישור משלכם. החברים שלכם לוקחים ממנו, ומה שלא נלקח נשאר עליכם.")}</p>
         <form class="form" data-action="amb:${esc(c.slug)}">
           <label>${T("שם השגריר/ה")}<input name="name" required maxlength="80" placeholder="${T("למשל: משפחת כהן")}"></label>
-          <label>${T("כמה לוקחים?")}<select name="amount">${ambOpts}<option value="other">${T("מספר אחר…")}</option></select></label>
+          ${ambOpts}
           <label class="other-amt">${T("כמה {0}? (עד {1})", [esc(s.many), U * MAX_AMB_BOOKS])}<input name="amount_other" type="number" inputmode="numeric" min="1" max="${U * MAX_AMB_BOOKS}" placeholder="${T("למשל 12")}"></label>
           <label>${T("הודעה לחברים (לא חובה)")}<input name="message" maxlength="300" placeholder="${T("חברים, בואו נשלים יחד")}"></label>
           <button class="btn gold">${T("יצירת דף שגריר")}</button>
@@ -1109,10 +1109,17 @@ export { MAX_AMB_BOOKS };
 
 function ambOptions(c) {
   const s = scheme(c.scheme); const U = s.units.length;
-  return [
-    ...[1, 2, 3, 5, 10].map((b) => `<option value="b${b}">${b === 1 ? `${T("ספר שלם")}` : `${b} ${T("ספרים שלמים")}`}</option>`),
-    ...s.ambUnitCounts.filter((n) => n < U).map((n) => `<option value="u${n}">${amountLabel(c.scheme, n)}</option>`),
-  ].join('');
+  // חלק מספר: הקטן (כחול) והגדול (כסף). ספרים: 1 ו-3 (זהב), 10 (סגול). שש אפשרויות, שתי שורות בטלפון
+  const all = s.ambUnitCounts.filter((n) => n < U);
+  const us = all.length > 2 ? [all[0], all[all.length - 1]] : all;
+  // צבע לפי גודל: חלקי ספר בכחול ובכסף, ספרים שלמים בזהב, 10 בסגול מלכותי
+  const tiles = [
+    ...us.map((n, i) => ({ v: `u${n}`, big: String(n), lbl: amountLabel(c.scheme, n), sub: '', t: i === 0 ? 'blue' : 'silver' })),
+    ...[1, 3, 10].map((b) => ({ v: `b${b}`, big: String(b), lbl: b === 1 ? `${T("ספר שלם")}` : `${b} ${T("ספרים שלמים")}`, sub: `${b * U} ${s.many}`, t: b >= 10 ? 'royal' : 'gold' })),
+  ];
+  return `<fieldset class="amb-mdls"><legend>${T("כמה לוקחים?")}</legend><div class="mdls">${tiles.map((x) => `<label class="mdl t-${x.t}"><input type="radio" name="amount" value="${x.v}" ${x.v === 'b1' ? 'checked' : ''}>
+      <span class="mdl-c"><b>${x.big}</b></span><span class="mdl-l">${x.lbl}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</label>`).join('')}
+    <label class="mdl t-plain"><input type="radio" name="amount" value="other"><span class="mdl-c"><b>…</b></span><span class="mdl-l">${T("מספר אחר")}</span></label></div></fieldset>`;
 }
 
 // השגריר מגדיל את החלק שלו
@@ -1127,7 +1134,7 @@ function growBox(c, h, { free, done, size }) {
     <h3>${I.star} ${title}</h3>
     <p>${text}</p>
     <form class="form" data-action="grow:${esc(c.slug)}:${esc(h.id)}">
-      <label>${T("כמה להוסיף?")}<select name="amount">${ambOptions(c)}<option value="other">${T("מספר אחר…")}</option></select></label>
+      ${ambOptions(c).replace(`<legend>${T("כמה לוקחים?")}</legend>`, `<legend>${T("כמה להוסיף?")}</legend>`)}
       <label class="other-amt">${T("כמה {0}? (עד {1})", [esc(s.many), U * MAX_AMB_BOOKS])}<input name="amount_other" type="number" inputmode="numeric" min="1" max="${U * MAX_AMB_BOOKS}" placeholder="${T("למשל 20")}"></label>
       <button class="btn gold">${I.star} ${T("להגדיל את החלק שלי")}</button>
     </form>

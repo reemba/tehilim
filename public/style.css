@@ -239,7 +239,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-weight:600;font-size:15px;margi
 /* ---- כמות אחרת, החלפה, פרשנים, קבלה טובה ---- */
 .other-n,.other-amt{display:none!important;margin-top:10px}
 fieldset:has(input[value=other]:checked) .other-n{display:flex!important}
-form:has(select[name=amount] option[value=other]:checked) .other-amt{display:flex!important}
+form:has(select[name=amount] option[value=other]:checked) .other-amt,form:has(input[name=amount][value=other]:checked) .other-amt{display:flex!important}
 .linkbtn{background:none;border:0;color:var(--blue);text-decoration:underline;font-weight:600;font-size:14px;cursor:pointer;padding:4px}
 .comm-btn{width:auto!important;border-radius:99px!important;padding:0 16px;display:inline-flex;align-items:center;gap:6px;color:var(--blue-deep)!important;background:#eef3fb!important;border-color:#cddbf0!important}
 .kabbala{margin:26px auto 0;max-width:520px;background:linear-gradient(180deg,#fffaf0,#fdf1d4);border:1px solid var(--gold-soft);border-radius:20px;padding:20px}
